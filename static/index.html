@@ -231,7 +231,11 @@
 
   <!-- ============================================================ MULTAS -->
   <section id="tab-multas" class="tab oculto">
-    <div class="contadores">
+    <div class="contadores contadores-multas">
+      <div class="tarjeta contador">
+        <span class="etiqueta">MULTAS ACTIVAS</span>
+        <b id="c-activas" class="morado-texto">0</b>
+      </div>
       <div class="tarjeta contador">
         <span class="etiqueta">DEUDA PENDIENTE</span>
         <b id="c-deuda" class="naranja">$0</b>
@@ -239,6 +243,10 @@
       <div class="tarjeta contador">
         <span class="etiqueta">MULTAS VENCIDAS</span>
         <b id="c-vencidas" class="rojo-texto">0</b>
+      </div>
+      <div class="tarjeta contador">
+        <span class="etiqueta">TOTAL MULTAS PAGADAS</span>
+        <b id="c-pagado" class="verde-texto">$0</b>
       </div>
     </div>
     <div class="tarjeta solo-directiva">

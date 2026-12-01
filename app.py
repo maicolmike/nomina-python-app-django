@@ -907,6 +907,8 @@ def estado_completo(rol, partido_id=None):
     cupos_f, cupos_m = cupo_por_genero(c, "F"), cupo_por_genero(c, "M")
     multas = multas_lista()
     pendientes = [m for m in multas if m["estado"] == "pendiente"]
+    activas = [m for m in pendientes if not m["expulsado"]]
+    pagadas = [m for m in multas if m["estado"] == "pagada" and not m["expulsado"]]
     return {
         "rol": rol,
         "requiere_pin": bool(c["pin"].strip()),
@@ -929,9 +931,11 @@ def estado_completo(rol, partido_id=None):
         },
         "multas": multas,
         "resumen_multas": {
-            "deuda": sum(m["saldo"] for m in pendientes),
-            "vencidas": sum(1 for m in pendientes if m["vencida"]),
-            "pendientes": len(pendientes),
+            "deuda": sum(m["saldo"] for m in activas),
+            "vencidas": sum(1 for m in activas if m["vencida"]),
+            "pendientes": len(activas),
+            "activas": len(activas),
+            "pagado": sum(m["valor"] for m in pagadas),
         },
         "jugadores": jugadores_lista(),
         "partidos": partidos_lista(),

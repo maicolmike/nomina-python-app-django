@@ -216,6 +216,16 @@ textarea { font-size: .85rem; }
 .contador b { display: block; font-size: 1.15rem; margin: 2px 0 4px; }
 .contador .naranja { color: var(--naranja); }
 .contador .rojo-texto { color: var(--rojo); }
+.contador .morado-texto { color: var(--morado); }
+.contador .verde-texto { color: var(--verde); }
+/* Los cuatro cuadros de Multas se reparten el ancho de la tarjeta y, en
+   pantallas angostas, bajan a dos filas en vez de desbordarse. */
+.contadores-multas { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+.contadores-multas .contador { width: auto; }
+/* En celular los cuatro cuadros pasan a 2 x 2 para que se lean completos. */
+@media (max-width: 560px) {
+  .contadores-multas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .barra-progreso { height: 5px; background: var(--borde); border-radius: 999px; overflow: hidden; }
 .barra-progreso i { display: block; height: 100%; background: var(--morado-claro); width: 0; }
 

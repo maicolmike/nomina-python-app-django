@@ -362,8 +362,10 @@ autocompletarCancha("p-cancha", "p-cancha-sugerencias");
 // multa y las tarjetas de multas, separando activos de eliminados del grupo.
 function pintarMultas() {
   const dir = estado.rol === "directiva";
+  $("c-activas").textContent = estado.resumen_multas.activas;
   $("c-deuda").textContent = pesos(estado.resumen_multas.deuda);
   $("c-vencidas").textContent = estado.resumen_multas.vencidas;
+  $("c-pagado").textContent = pesos(estado.resumen_multas.pagado);
 
   $("m-motivo-comun").innerHTML = '<option value="">— Elegir motivo común —</option>'
     + estado.motivos_multa.map((m) =>
