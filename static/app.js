@@ -23,7 +23,9 @@ let editandoMotivoId = null;
 let partidoEnVista = null;
 // Recuerdan si los bloques de la pestaña Multas están desplegados. Así el
 // listado no se vuelve a cerrar cada vez que se paga/abona una multa.
-let multasActivasAbiertas = false;
+// El listado de multas arranca visible; los otros dos bloques, plegados.
+let multasActivasAbiertas = true;
+let multasPagadasAbiertas = false;
 let multasExpulsadosAbiertas = false;
 
 // ESTADOS -> etiquetas en pantalla para cada estado que puede tener un partido.
@@ -375,16 +377,24 @@ function pintarMultas() {
       <button class="icono" data-borrar-motivo="${m.id}" title="Borrar motivo">🗑</button>
     </div>`).join("") : '<p class="vacio">Sin motivos de multa. Agrega uno aquí arriba.</p>';
 
-  const activas = estado.multas.filter((m) => !m.expulsado);
+  const pendientes = estado.multas.filter((m) => !m.expulsado && m.estado !== "pagada");
+  const pagadas = estado.multas.filter((m) => !m.expulsado && m.estado === "pagada");
   const expulsados = estado.multas.filter((m) => m.expulsado);
 
   $("lista-multas").innerHTML = `
     <div class="encabezado-seccion">
-      <h2 class="titulo-seccion">📋 LISTADO DE MULTAS <small>(${activas.length})</small></h2>
+      <h2 class="titulo-seccion">📋 LISTADO DE MULTAS <small>(${pendientes.length})</small></h2>
       <button class="btn gris chico" data-toggle-multas="1">${multasActivasAbiertas ? "Ocultar" : "Ver"}</button>
     </div>
     <div id="lista-multas-activas" class="${multasActivasAbiertas ? "" : "oculto"}">
-      <div class="lista-tarjetas">${activas.length ? activas.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas registradas.</p></div>'}</div>
+      <div class="lista-tarjetas">${pendientes.length ? pendientes.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas pendientes.</p></div>'}</div>
+    </div>
+    <div class="encabezado-seccion">
+      <h2 class="titulo-seccion">✅ MULTAS PAGADAS <small>(${pagadas.length})</small></h2>
+      <button class="btn gris chico" data-toggle-pagadas="1">${multasPagadasAbiertas ? "Ocultar" : "Ver"}</button>
+    </div>
+    <div id="lista-multas-pagadas" class="${multasPagadasAbiertas ? "" : "oculto"}">
+      <div class="lista-tarjetas">${pagadas.length ? pagadas.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas pagadas.</p></div>'}</div>
     </div>
     <div class="encabezado-seccion">
       <h2 class="titulo-seccion">🚫 ELIMINADOS POR NO PAGAR MULTAS <small>(${expulsados.length})</small></h2>
@@ -884,6 +894,12 @@ document.addEventListener("click", async (e) => {
       $("lista-multas-activas").classList.toggle("oculto", !multasActivasAbiertas);
       const btn = document.querySelector("[data-toggle-multas]");
       if (btn) btn.textContent = multasActivasAbiertas ? "Ocultar" : "Ver";
+      return;
+    } else if (d.togglePagadas) {
+      multasPagadasAbiertas = !multasPagadasAbiertas;
+      $("lista-multas-pagadas").classList.toggle("oculto", !multasPagadasAbiertas);
+      const btn = document.querySelector("[data-toggle-pagadas]");
+      if (btn) btn.textContent = multasPagadasAbiertas ? "Ocultar" : "Ver";
       return;
     } else if (d.abonar) {
       const monto = prompt("¿Cuánto abona?", "1000");

@@ -965,17 +965,7 @@ def texto_whatsapp(partido=None):
                      + f" valor: {m['valor']:,}".replace(",", ".")
                      + abono + f" *Plazo máx*: {m['plazo_es']}")
         L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
-              c["reglamento_multas"], "", "*ELIMINADOS POR NO PAGAR MULTAS*"]
-        actual, n = None, 0
-        for m in sorted((m for m in pendientes if m["participante_id"] in expulsados),
-                        key=lambda m: (m["nombre"], m["fecha"])):
-            if m["nombre"] != actual:
-                actual, n = m["nombre"], 0
-                L.append(f"*{actual}*")
-            n += 1
-            abono = f" *abono*: {m['abono']:,}".replace(",", ".") if m["abono"] else ""
-            L.append(f"{n}. Fecha: {m['fecha_es']}" + f" valor: {m['valor']:,}".replace(",", ".")
-                     + abono + f" *Plazo máx pagar*: {m['plazo_es']}")
+              c["reglamento_multas"]]
         return "\n".join(L)
     L += ["", "*Lugar*: " + partido["cancha"], "*Día*: *" + (dia_semana(partido["fecha"]) or c["dia"]) + "*",
          "*Hora*: " + hora_es(partido["hora"]), "*Fecha*: " + fecha_es(partido["fecha"]), ""]
@@ -1018,17 +1008,7 @@ def texto_whatsapp(partido=None):
                  + f" valor: {m['valor']:,}".replace(",", ".")
                  + abono + f" *Plazo máx*: {m['plazo_es']}")
     L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
-          c["reglamento_multas"], "", "*ELIMINADOS POR NO PAGAR MULTAS*"]
-    actual, n = None, 0
-    for m in sorted((m for m in pendientes if m["participante_id"] in expulsados),
-                    key=lambda m: (m["nombre"], m["fecha"])):
-        if m["nombre"] != actual:
-            actual, n = m["nombre"], 0
-            L.append(f"*{actual}*")
-        n += 1
-        abono = f" *abono*: {m['abono']:,}".replace(",", ".") if m["abono"] else ""
-        L.append(f"{n}. Fecha: {m['fecha_es']}" + f" valor: {m['valor']:,}".replace(",", ".")
-                 + abono + f" *Plazo máx pagar*: {m['plazo_es']}")
+          c["reglamento_multas"]]
     return "\n".join(L)
 
 
