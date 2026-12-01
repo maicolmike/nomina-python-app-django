@@ -219,6 +219,7 @@
       <div class="acciones">
         <button id="btn-hist-eliminar-todo" class="btn rojo chico">🗑 Eliminar todo</button>
         <button id="btn-hist-eliminar-anio" class="btn rojo chico">🗓 Eliminar por año</button>
+        <button id="btn-hist-eliminar-corte" class="btn rojo chico">✂️ Eliminar por corte</button>
       </div>
       <div id="form-hist-anio" class="rejilla oculto" style="margin-top:10px;">
         <label class="ancho">Año a eliminar
@@ -226,6 +227,16 @@
         <div class="acciones ancho">
           <button id="btn-hist-borrar-anio" class="btn morado">Eliminar</button>
           <button id="btn-hist-cancelar-anio" class="btn claro">Cancelar</button>
+        </div>
+      </div>
+      <div id="form-hist-corte" class="rejilla oculto" style="margin-top:10px;">
+        <label>Desde fecha
+          <input id="hist-desde" type="date"></label>
+        <label>Hasta fecha
+          <input id="hist-hasta" type="date"></label>
+        <div class="acciones ancho">
+          <button id="btn-hist-borrar-corte" class="btn morado">Eliminar por corte</button>
+          <button id="btn-hist-cancelar-corte" class="btn claro">Cancelar</button>
         </div>
       </div>
       <div id="historial-partidos"></div>

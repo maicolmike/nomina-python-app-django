@@ -1164,6 +1164,7 @@ $("btn-hist-eliminar-todo").addEventListener("click", async () => {
   aviso(`Historial eliminado (${r.borrados || 0} partidos).`);
 });
 $("btn-hist-eliminar-anio").addEventListener("click", () => {
+  $("form-hist-corte").classList.add("oculto");
   const form = $("form-hist-anio");
   form.classList.toggle("oculto");
   if (!form.classList.contains("oculto")) $("hist-anio").focus();
@@ -1181,6 +1182,27 @@ $("btn-hist-borrar-anio").addEventListener("click", async () => {
   $("card-historial").classList.remove("oculto");
   $("btn-ver-historial").textContent = "Ocultar";
   aviso(`Se eliminaron ${r.borrados || 0} partidos de ${anio}.`);
+});
+$("btn-hist-eliminar-corte").addEventListener("click", () => {
+  $("form-hist-anio").classList.add("oculto");
+  const form = $("form-hist-corte");
+  form.classList.toggle("oculto");
+});
+$("btn-hist-cancelar-corte").addEventListener("click", () =>
+  $("form-hist-corte").classList.add("oculto"));
+$("btn-hist-borrar-corte").addEventListener("click", async () => {
+  const desde = $("hist-desde").value;
+  const hasta = $("hist-hasta").value;
+  if (!desde || !hasta) { alert("Debes seleccionar tanto la fecha 'Desde' como la fecha 'Hasta'"); return; }
+  if (!confirm(`¿Eliminar del historial los partidos del ${desde} al ${hasta}?`)) return;
+  const r = await api("/api/partidos/historial", { method: "DELETE", body: { desde, hasta } });
+  $("hist-desde").value = "";
+  $("hist-hasta").value = "";
+  $("form-hist-corte").classList.add("oculto");
+  await cargar();
+  $("card-historial").classList.remove("oculto");
+  $("btn-ver-historial").textContent = "Ocultar";
+  aviso(`Se eliminaron ${r.borrados || 0} partidos del corte seleccionado.`);
 });
 $("btn-cancelar-cancha").addEventListener("click", () => {
   resetFormCancha();

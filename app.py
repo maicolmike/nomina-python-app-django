@@ -823,15 +823,34 @@ def hacer_backup():
 
 def borrar_historial(datos=None):
     """Borra del historial los partidos guardados. Si "datos" trae un "anio"
-    de 4 dígitos, borra solo los partidos de ese año; si no, borra todo el
-    historial. Devuelve cuántos partidos se borraron."""
+    de 4 dígitos, borra solo los partidos de ese año; si trae "desde" y "hasta",
+    borra por rango de fecha; si no, borra todo el historial. Devuelve cuántos partidos se borraron."""
     anio = (datos.get("anio") or "").strip() if datos else ""
+    desde = (datos.get("desde") or "").strip() if datos else ""
+    hasta = (datos.get("hasta") or "").strip() if datos else ""
+
     if anio and (not anio.isdigit() or len(anio) != 4):
         raise ErrorApp("El año debe tener 4 dígitos")
+
     if anio:
         cur = DB.execute(
             "DELETE FROM partidos WHERE estado = 'guardado' AND fecha LIKE ?",
             (anio + "-%",),
+        )
+    elif desde and hasta:
+        cur = DB.execute(
+            "DELETE FROM partidos WHERE estado = 'guardado' AND fecha BETWEEN ? AND ?",
+            (desde, hasta),
+        )
+    elif desde:
+        cur = DB.execute(
+            "DELETE FROM partidos WHERE estado = 'guardado' AND fecha >= ?",
+            (desde,),
+        )
+    elif hasta:
+        cur = DB.execute(
+            "DELETE FROM partidos WHERE estado = 'guardado' AND fecha <= ?",
+            (hasta,),
         )
     else:
         cur = DB.execute("DELETE FROM partidos WHERE estado = 'guardado'")
