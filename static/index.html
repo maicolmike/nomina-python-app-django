@@ -79,12 +79,12 @@
 
     <div class="contadores">
       <div class="tarjeta contador">
-        <span class="etiqueta">🌹 MUJERES</span>
+        <span class="etiqueta">🌹 FEMENINO</span>
         <b id="c-mujeres">0/6</b>
         <div class="barra-progreso"><i id="b-mujeres"></i></div>
       </div>
       <div class="tarjeta contador">
-        <span class="etiqueta">⚽ HOMBRES</span>
+        <span class="etiqueta">⚽ MASCULINO</span>
         <b id="c-hombres">0/6</b>
         <div class="barra-progreso"><i id="b-hombres"></i></div>
       </div>
@@ -98,8 +98,8 @@
 
     <div id="card-cupos" class="tarjeta solo-directiva oculto" style="display: none;">
       <div class="rejilla" style="margin-top:2px;">
-        <label>Mujeres <input id="cupos-mujeres" type="number" min="0" value="6"></label>
-        <label>Hombres <input id="cupos-hombres" type="number" min="0" value="6"></label>
+        <label>Femenino <input id="cupos-mujeres" type="number" min="0" value="6"></label>
+        <label>Masculino <input id="cupos-hombres" type="number" min="0" value="6"></label>
         <div class="acciones ancho">
           <button id="btn-guardar-cupos" class="btn morado">Guardar cupos</button>
           <button id="btn-cancelar-cupos" class="btn claro">Cancelar</button>
@@ -112,7 +112,7 @@
       <div class="rejilla">
         <label class="ancho">Nombre y apellido <input id="j-nombre-nomina"></label>
         <label>Género
-          <select id="j-genero-nomina"><option value="F">🌹 Mujer</option><option value="M">⚽ Hombre</option></select>
+          <select id="j-genero-nomina"><option value="F">🌹 Femenino</option><option value="M">⚽ Masculino</option></select>
         </label>
       </div>
       <div class="acciones ancho">
@@ -129,7 +129,11 @@
       </div>
       <div class="rejilla">
         <label>Género
-          <select id="a-genero"><option value="F">🌹 Mujer</option><option value="M">⚽ Hombre</option></select>
+          <select id="a-genero">
+            <option value="">— Elegir género —</option>
+            <option value="F">🌹 Femenino</option>
+            <option value="M">⚽ Masculino</option>
+          </select>
         </label>
         <label>Quién anota
           <select id="a-quien">
@@ -314,7 +318,7 @@
       <div class="rejilla">
         <label class="ancho">Nombre y apellido <input id="j-nombre"></label>
         <label>Género
-          <select id="j-genero"><option value="F">🌹 Mujer</option><option value="M">⚽ Hombre</option></select>
+          <select id="j-genero"><option value="F">🌹 Femenino</option><option value="M">⚽ Masculino</option></select>
         </label>
       </div>
       <div class="acciones ancho">

@@ -5,9 +5,12 @@ nomina.db
 backups/*
 !backups/.gitkeep
 
-# CachǸ de Python
+# Caché de Python
 __pycache__/
 *.pyc
+
+# Entorno virtual de Python
+venv/
 
 # Archivos temporales
 f_out.txt
