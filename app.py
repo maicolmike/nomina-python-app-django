@@ -1720,6 +1720,36 @@ def registrar_multa(datos):
     return {"ok": True, "plazo": plazo}
 
 
+# limpiar_multas_pagadas(datos) -> borra las multas que YA están pagadas y cuya
+# fecha cae dentro del rango de meses elegido (por ejemplo, un corte que va de
+# noviembre 2026 a octubre 2027). Las multas pendientes NO se tocan: siguen
+# debiendo aunque sean de un corte viejo.
+def limpiar_multas_pagadas(datos):
+    desde = (datos.get("desde") or "").strip()
+    hasta = (datos.get("hasta") or "").strip()
+    formato = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+    if not formato.match(desde) or not formato.match(hasta):
+        raise ErrorApp("Indica el mes inicial y el mes final")
+    if desde > hasta:
+        raise ErrorApp("El mes inicial no puede ser posterior al mes final")
+    inicio = desde + "-01"
+    anio, mes = int(hasta[:4]), int(hasta[5:7])
+    siguiente = date(anio + (1 if mes == 12 else 0), 1 if mes == 12 else mes + 1, 1)
+    fin = (siguiente - timedelta(days=1)).isoformat()
+    filas = DB.execute(
+        "SELECT valor FROM multas WHERE estado = 'pagada' AND fecha BETWEEN ? AND ?",
+        (inicio, fin),
+    ).fetchall()
+    DB.execute(
+        "DELETE FROM multas WHERE estado = 'pagada' AND fecha BETWEEN ? AND ?",
+        (inicio, fin),
+    )
+    DB.commit()
+    return {"ok": True, "eliminadas": len(filas),
+            "total": sum(f["valor"] for f in filas),
+            "desde": inicio, "hasta": fin}
+
+
 # main() -> punto de entrada de la app. Prepara la base, arranca el servidor
 # y lo deja escuchando en http://localhost:8000 hasta que se corte con Ctrl+C.
 def main():

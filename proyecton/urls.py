@@ -19,6 +19,8 @@ urlpatterns = [
     re_path(r"^api/(nomina|jugadores|multas|partidos|motivos|canchas|config)$", views.api_post),
     # Borrado en bloque del historial de partidos (todo o por año)
     re_path(r"^api/partidos/historial$", views.api_historial),
+    # Borrado de las multas pagadas dentro de un rango de meses (corte)
+    re_path(r"^api/multas/limpiar$", views.api_multas_limpiar),
     # Copia de seguridad de la base de datos
     re_path(r"^api/config/backup$", views.api_backup),
     # API sobre un elemento concreto: /api/nomina/3, /api/multas/2/pagar...

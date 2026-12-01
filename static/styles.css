@@ -226,6 +226,14 @@ textarea { font-size: .85rem; }
 @media (max-width: 560px) {
   .contadores-multas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Los dos botones del módulo Multas: registrar a la izquierda y eliminar a la
+   derecha, cada uno con la mitad del ancho de la tarjeta. */
+.acciones-multas { display: flex; gap: 8px; }
+.acciones-multas .btn { flex: 1; }
+@media (max-width: 480px) {
+  .acciones-multas { flex-direction: column; }
+}
+
 .barra-progreso { height: 5px; background: var(--borde); border-radius: 999px; overflow: hidden; }
 .barra-progreso i { display: block; height: 100%; background: var(--morado-claro); width: 0; }
 

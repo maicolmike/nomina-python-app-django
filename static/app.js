@@ -132,6 +132,8 @@ function pintar() {
   $("card-crear-partido").classList.add("oculto");
   // El formulario de registro de multa solo aparece al pulsar "Registrar multa".
   $("card-registrar-multa").classList.add("oculto");
+  // El cuadro de limpieza por corte solo aparece al pulsar "Eliminar multas".
+  $("card-limpiar-corte").classList.add("oculto");
   // El formulario de jugador solo aparece al pulsar "Registrar jugador".
   $("card-registrar-jugador").classList.add("oculto");
   $("btn-login").classList.toggle("oculto", dir || !estado.requiere_pin);
@@ -1413,6 +1415,74 @@ $("btn-guardar-multa").addEventListener("click", async () => {
     $("m-abono").value = 0;
     $("m-plazo").value = "";
     await cargar();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+// ------------------------------------------------ limpiar multas por corte
+// resumenCorte() -> cuenta las multas PAGADAS que caen en el rango de meses
+// elegido. Devuelve null si el rango todavía no es válido.
+function resumenCorte() {
+  const desde = $("corte-desde").value;
+  const hasta = $("corte-hasta").value;
+  if (!desde || !hasta || desde > hasta) return null;
+  const multas = (estado.multas || []).filter((m) => m.estado === "pagada"
+    && m.fecha && m.fecha.slice(0, 7) >= desde && m.fecha.slice(0, 7) <= hasta);
+  return {
+    desde, hasta, cantidad: multas.length,
+    total: multas.reduce((s, m) => s + (m.valor || 0), 0),
+  };
+}
+
+function pintarResumenCorte() {
+  const r = resumenCorte();
+  const p = $("corte-resumen");
+  if (!r) {
+    p.textContent = $("corte-desde").value && $("corte-hasta").value
+      ? "El mes inicial no puede ser posterior al mes final."
+      : "Elige el mes inicial y el mes final del corte.";
+    return;
+  }
+  const plural = r.cantidad === 1 ? "" : "s";
+  p.textContent = r.cantidad
+    ? `Se eliminarán ${r.cantidad} multa${plural} pagada${plural} por ${pesos(r.total)}.`
+    : "No hay multas pagadas en ese rango.";
+}
+
+$("btn-limpiar-corte").addEventListener("click", () => {
+  const card = $("card-limpiar-corte");
+  if (card.classList.contains("oculto")) {
+    pintarResumenCorte();
+    card.classList.remove("oculto");
+  } else {
+    card.classList.add("oculto");
+  }
+});
+$("corte-desde").addEventListener("input", pintarResumenCorte);
+$("corte-hasta").addEventListener("input", pintarResumenCorte);
+$("btn-cancelar-corte").addEventListener("click", () => {
+  $("card-limpiar-corte").classList.add("oculto");
+});
+$("btn-borrar-corte").addEventListener("click", async () => {
+  const r = resumenCorte();
+  if (!r) {
+    pintarResumenCorte();
+    return;
+  }
+  if (!r.cantidad) {
+    aviso("No hay multas pagadas en ese rango.");
+    return;
+  }
+  if (!confirm(`Se eliminarán ${r.cantidad} multa(s) pagada(s) por ${pesos(r.total)}.\n\n`
+    + "Esta acción no se puede deshacer. ¿Continuar?")) return;
+  try {
+    const res = await api("/api/multas/limpiar", {
+      method: "POST", body: { desde: r.desde, hasta: r.hasta },
+    });
+    aviso(`Listo: se eliminaron ${res.eliminadas} multas pagadas (${pesos(res.total)}).`);
+    await cargar();
+    pintarResumenCorte();
   } catch (err) {
     alert(err.message);
   }

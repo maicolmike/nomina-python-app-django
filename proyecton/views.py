@@ -224,6 +224,14 @@ def api_historial(request, **kwargs):
 
 @csrf_exempt
 @_manejar_errors
+def api_multas_limpiar(request, **kwargs):
+    """POST /api/multas/limpiar: borra las multas pagadas de un rango de meses."""
+    _exigir_directiva(request)
+    return _responder(servidor.limpiar_multas_pagadas(_cuerpo(request)))
+
+
+@csrf_exempt
+@_manejar_errors
 def api_item(request, recurso, ident, accion=None):
     """Rutas sobre un elemento concreto: /api/nomina/3, /api/multas/2/pagar...
     Reproduce exactamente la función enrutar_item() de app.py."""
