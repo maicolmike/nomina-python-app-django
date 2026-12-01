@@ -183,22 +183,22 @@ function pintarNomina() {
 
   $("lista-nomina").innerHTML = `
     <div class="grupo-genero femenino">
-      <div class="encabezado-genero">🌹 Mujeres <span>${nominaF.length}/${mujeres}</span></div>
-      ${nominaF.length ? nominaF.map((i, n) => filaJugador(i, n + 1, editable, "espera")).join("") : '<p class="vacio">Sin mujeres en la nómina.</p>'}
+      <div class="encabezado-genero">🌹 Femenino <span>${nominaF.length}/${mujeres}</span></div>
+      ${nominaF.length ? nominaF.map((i, n) => filaJugador(i, n + 1, editable, "espera")).join("") : '<p class="vacio">Sin integrantes femeninos.</p>'}
     </div>
     <div class="grupo-genero masculino">
-      <div class="encabezado-genero">⚽ Hombres <span>${nominaM.length}/${hombres}</span></div>
-      ${nominaM.length ? nominaM.map((i, n) => filaJugador(i, n + 1, editable, "espera")).join("") : '<p class="vacio">Sin hombres en la nómina.</p>'}
+      <div class="encabezado-genero">⚽ Masculino <span>${nominaM.length}/${hombres}</span></div>
+      ${nominaM.length ? nominaM.map((i, n) => filaJugador(i, n + 1, editable, "espera")).join("") : '<p class="vacio">Sin integrantes masculinos.</p>'}
     </div>`;
 
   $("lista-espera").innerHTML = `
     <div class="grupo-genero femenino">
-      <div class="encabezado-genero">🌹 Mujeres <span>${esperaF.length}</span></div>
-      ${esperaF.length ? esperaF.map((i, n) => filaJugador(i, n + 1, editable, "nomina")).join("") : '<p class="vacio">Sin mujeres en espera.</p>'}
+      <div class="encabezado-genero">🌹 Femenino <span>${esperaF.length}</span></div>
+      ${esperaF.length ? esperaF.map((i, n) => filaJugador(i, n + 1, editable, "nomina")).join("") : '<p class="vacio">Sin integrantes femeninos en espera.</p>'}
     </div>
     <div class="grupo-genero masculino">
-      <div class="encabezado-genero">⚽ Hombres <span>${esperaM.length}</span></div>
-      ${esperaM.length ? esperaM.map((i, n) => filaJugador(i, n + 1, editable, "nomina")).join("") : '<p class="vacio">Sin hombres en espera.</p>'}
+      <div class="encabezado-genero">⚽ Masculino <span>${esperaM.length}</span></div>
+      ${esperaM.length ? esperaM.map((i, n) => filaJugador(i, n + 1, editable, "nomina")).join("") : '<p class="vacio">Sin integrantes masculinos en espera.</p>'}
     </div>`;
 
   $("hint-corte").textContent = estado.corte_invitados.texto
@@ -607,6 +607,8 @@ document.querySelectorAll(".tabs button").forEach((b) => {
 let temporizador = null;
 $("buscar").addEventListener("input", () => {
   seleccionado = null;
+  // Si cambia el nombre, el género elegido antes ya no aplica: se vuelve a pedir.
+  $("a-genero").value = "";
   clearTimeout(temporizador);
   temporizador = setTimeout(buscarParticipantes, 140);
 });
@@ -750,11 +752,21 @@ $("invitado-sugerencias").addEventListener("click", (e) => {
 // a la directiva si quiere anotarlo igual (decisión de la directiva).
 async function anotar(forzar = false) {
   const bruto = $("buscar").value.trim();
-  if (!bruto) return;
+  if (!bruto) {
+    aviso("Escribe el nombre de la persona que se va a anotar.", true);
+    $("buscar").focus();
+    return;
+  }
+  const genero = $("a-genero").value;
+  if (!genero) {
+    aviso("Selecciona el género antes de anotar.", true);
+    $("a-genero").focus();
+    return;
+  }
   const cuerpo = {
     participante_id: seleccionado ? seleccionado.id : null,
     texto: seleccionado ? null : bruto,
-    genero: $("a-genero").value,
+    genero,
     miembro: $("a-quien").value !== "invitado",
     invitado_por: $("a-quien").value === "invitado" ? $("a-invita").value.trim() : "",
     lista: $("a-destino").value || null,
@@ -763,12 +775,16 @@ async function anotar(forzar = false) {
   };
   if ($("a-quien").value === "invitado" && !cuerpo.invitado_por) {
     aviso("Escribe quién invitó a esta persona.", true);
+    $("a-invita").focus();
     return;
   }
   try {
     const r = await api("/api/nomina", { method: "POST", body: cuerpo });
     $("buscar").value = "";
     $("a-invita").value = "";
+    $("a-genero").value = "";        // el género vuelve a quedar en blanco
+    $("a-quien").value = "";         // vuelve a "Miembro del grupo"
+    $("campo-invita").classList.add("oculto");
     $("a-destino").value = "";  // siempre vuelve a "Automático (reglas)"
     seleccionado = null;
     aviso(`${r.nombre} anotad@ en ${r.lista === "nomina" ? "la nómina" : "lista de espera"}.`
@@ -1834,13 +1850,13 @@ async function generarImagenNomina() {
       y += SEC_PADDING;
     }
 
-    // --- NÓMINA MUJERES ---
-    dibujarSeccion("MUJERES", "🌹", nominaF, cuposF, ROSE, ROSE_BORDER, 0);
+    // --- NÓMINA FEMENINO ---
+    dibujarSeccion("FEMENINO", "🌹", nominaF, cuposF, ROSE, ROSE_BORDER, 0);
 
     y += 20;
 
-    // --- NÓMINA HOMBRES ---
-    dibujarSeccion("HOMBRES", "⚽", nominaM, cuposM, BLUE, BLUE_BORDER, cuposF);
+    // --- NÓMINA MASCULINO ---
+    dibujarSeccion("MASCULINO", "⚽", nominaM, cuposM, BLUE, BLUE_BORDER, cuposF);
 
     y += 20;
 
@@ -1861,10 +1877,10 @@ async function generarImagenNomina() {
     ctx.fillText("📋 LISTA DE ESPERA", PAD, y + 32);
     y += 44;
 
-    // Espera mujeres
+    // Espera femenino
     ctx.font = "bold 26px sans-serif";
     ctx.fillStyle = MORADO;
-    ctx.fillText(`🌹 Mujeres:`, PAD + 20, y + 24);
+    ctx.fillText(`🌹 Femenino:`, PAD + 20, y + 24);
     y += LH;
     ctx.font = "26px sans-serif";
     if (esperaF.length) {
@@ -1880,10 +1896,10 @@ async function generarImagenNomina() {
     }
     y += 10;
 
-    // Espera hombres
+    // Espera masculino
     ctx.font = "bold 26px sans-serif";
     ctx.fillStyle = MORADO;
-    ctx.fillText(`⚽ Hombres:`, PAD + 20, y + 24);
+    ctx.fillText(`⚽ Masculino:`, PAD + 20, y + 24);
     y += LH;
     ctx.font = "26px sans-serif";
     if (esperaM.length) {
