@@ -21,6 +21,10 @@ let editandoConfig = false;
 let editandoPartidoId = null;
 let editandoMotivoId = null;
 let partidoEnVista = null;
+// Recuerdan si los bloques de la pestaña Multas están desplegados. Así el
+// listado no se vuelve a cerrar cada vez que se paga/abona una multa.
+let multasActivasAbiertas = false;
+let multasExpulsadosAbiertas = false;
 
 // ESTADOS -> etiquetas en pantalla para cada estado que puede tener un partido.
 const ESTADOS = {
@@ -375,13 +379,18 @@ function pintarMultas() {
   const expulsados = estado.multas.filter((m) => m.expulsado);
 
   $("lista-multas").innerHTML = `
-    <h2 class="titulo-seccion">📋 LISTADO DE MULTAS <small>(${activas.length})</small></h2>
-    <div class="lista-tarjetas">${activas.length ? activas.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas registradas.</p></div>'}</div>
+    <div class="encabezado-seccion">
+      <h2 class="titulo-seccion">📋 LISTADO DE MULTAS <small>(${activas.length})</small></h2>
+      <button class="btn gris chico" data-toggle-multas="1">${multasActivasAbiertas ? "Ocultar" : "Ver"}</button>
+    </div>
+    <div id="lista-multas-activas" class="${multasActivasAbiertas ? "" : "oculto"}">
+      <div class="lista-tarjetas">${activas.length ? activas.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas registradas.</p></div>'}</div>
+    </div>
     <div class="encabezado-seccion">
       <h2 class="titulo-seccion">🚫 ELIMINADOS POR NO PAGAR MULTAS <small>(${expulsados.length})</small></h2>
-      <button class="btn gris chico" data-toggle-expulsados="1">Ver</button>
+      <button class="btn gris chico" data-toggle-expulsados="1">${multasExpulsadosAbiertas ? "Ocultar" : "Ver"}</button>
     </div>
-    <div id="lista-expulsados" class="oculto">
+    <div id="lista-expulsados" class="${multasExpulsadosAbiertas ? "" : "oculto"}">
       <div class="lista-tarjetas">${expulsados.length ? expulsados.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin eliminados por no pagar multas.</p></div>'}</div>
     </div>`;
 }
@@ -865,10 +874,16 @@ document.addEventListener("click", async (e) => {
     } else if (d.pagar) {
       await api(`/api/multas/${d.pagar}/pagar`, { method: "POST" });
     } else if (d.toggleExpulsados) {
-      const lista = $("lista-expulsados");
-      const mostrar = lista.classList.toggle("oculto");
+      multasExpulsadosAbiertas = !multasExpulsadosAbiertas;
+      $("lista-expulsados").classList.toggle("oculto", !multasExpulsadosAbiertas);
       const btn = document.querySelector("[data-toggle-expulsados]");
-      if (btn) btn.textContent = mostrar ? "Ver" : "Ocultar";
+      if (btn) btn.textContent = multasExpulsadosAbiertas ? "Ocultar" : "Ver";
+      return;
+    } else if (d.toggleMultas) {
+      multasActivasAbiertas = !multasActivasAbiertas;
+      $("lista-multas-activas").classList.toggle("oculto", !multasActivasAbiertas);
+      const btn = document.querySelector("[data-toggle-multas]");
+      if (btn) btn.textContent = multasActivasAbiertas ? "Ocultar" : "Ver";
       return;
     } else if (d.abonar) {
       const monto = prompt("¿Cuánto abona?", "1000");
