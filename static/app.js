@@ -145,6 +145,12 @@ function pintar() {
   $("d-fecha").textContent = p ? p.fecha_es : "—";
   $("d-hora").textContent = p ? p.hora_es : "—";
   $("d-cancha").textContent = p ? p.cancha : "—";
+  if (p) {
+    $("d-ganancia").textContent = pesos(p.ganancia || 0);
+    $("d-ganancia-wrap").classList.remove("oculto");
+  } else {
+    $("d-ganancia-wrap").classList.add("oculto");
+  }
 
   pintarNomina();
   pintarPartidos();
@@ -235,7 +241,7 @@ function pintarPartidos() {
       <div class="encabezado-fila">
         <div>
           <b>${esc(p.fecha_es)} · ${esc(p.hora_es)}</b>
-          <p class="detalle">${esc(p.cancha)} · ${p.en_nomina} en nómina · ${p.en_espera} en espera</p>
+          <p class="detalle">${esc(p.cancha)} · ${p.en_nomina} en nómina · ${p.en_espera} en espera${p.ganancia ? ` · <span class="valor">Ganancia: ${pesos(p.ganancia)}</span>` : ""}</p>
         </div>
         <div style="text-align:right">
           ${String(p.id) === String(activoId) ? '<span class="etq verde">en uso</span>' : ""}
@@ -278,7 +284,7 @@ function pintarHistorial() {
   const contenido = pagina.length ? pagina.map((p) => `
     <div class="fila">
       <span class="nombre"><b>${esc(p.fecha_es)} · ${esc(p.hora_es)}</b>
-        <span class="detalle">${esc(p.cancha)} · ${p.en_nomina} en nómina · ${p.en_espera} en espera</span></span>
+        <span class="detalle">${esc(p.cancha)} · ${p.en_nomina} en nómina · ${p.en_espera} en espera${p.ganancia ? ` · <span class="valor">Ganancia: ${pesos(p.ganancia)}</span>` : ""}</span></span>
       <button class="btn claro chico" data-ver-partido="${p.id}">Ver nómina</button>
       <button class="btn claro chico" data-abrir-nomina="${p.id}">Re abrir nómina</button>
       <button class="icono" data-borrar-historial="${p.id}" title="Borrar">🗑</button>
@@ -895,6 +901,7 @@ document.addEventListener("click", async (e) => {
       $("n-fecha").value = p.fecha;
       $("n-hora").value = p.hora;
       $("n-cancha").value = p.cancha;
+      $("n-ganancia").value = p.ganancia || "";
       editandoPartidoId = p.id;
       $("btn-crear-partido").textContent = "💾 Guardar cambios del partido";
       $("hint-partido-form").textContent = "Estás editando el partido guardado. Guarda los cambios o cancela.";
@@ -1004,6 +1011,7 @@ $("btn-editar-partido").addEventListener("click", () => {
   $("p-fecha").value = estado.partido.fecha;
   $("p-hora").value = estado.partido.hora;
   $("p-cancha").value = estado.partido.cancha;
+  $("p-ganancia").value = estado.partido.ganancia || "";
   $("form-partido").classList.remove("oculto");
 });
 $("btn-cancelar-partido").addEventListener("click", () =>
@@ -1012,7 +1020,7 @@ $("btn-guardar-partido").addEventListener("click", async () => {
   if (!estado.partido) return;
   await api(`/api/partidos/${estado.partido.id}/editar`, {
     method: "POST",
-    body: { fecha: $("p-fecha").value, hora: $("p-hora").value, cancha: $("p-cancha").value },
+    body: { fecha: $("p-fecha").value, hora: $("p-hora").value, cancha: $("p-cancha").value, ganancia: $("p-ganancia").value },
   });
   $("form-partido").classList.add("oculto");
   await cargar();
@@ -1036,9 +1044,10 @@ function cancelarEdicionPartido() {
   $("n-fecha").value = "";
   $("n-hora").value = "";
   $("n-cancha").value = "";
+  $("n-ganancia").value = "";
   $("btn-crear-partido").textContent = "Guardar";
   $("card-crear-partido").classList.add("oculto");
-  $("hint-partido-form").textContent = "La fecha, la hora y la cancha son obligatorias para crear el partido.";
+  $("hint-partido-form").textContent = "La fecha, la hora y la cancha son obligatorias para crear el partido. La ganancia es opcional y se registra después de jugarse el partido.";
 }
 $("btn-cancelar-partido-top").addEventListener("click", cancelarEdicionPartido);
 $("btn-nuevo-partido-top").addEventListener("click", () => {
@@ -1241,10 +1250,11 @@ $("btn-crear-partido").addEventListener("click", async () => {
   if (!$("n-hora").value) { alert("Selecciona la hora del partido"); return; }
   if (!$("n-cancha").value.trim()) { alert("Escribe la cancha del partido"); return; }
   try {
+    const ganancia = $("n-ganancia").value;
     if (editandoPartidoId) {
       await api(`/api/partidos/${editandoPartidoId}/editar`, {
         method: "POST",
-        body: { fecha: $("n-fecha").value, hora: $("n-hora").value, cancha: $("n-cancha").value },
+        body: { fecha: $("n-fecha").value, hora: $("n-hora").value, cancha: $("n-cancha").value, ganancia: ganancia },
       });
       cancelarEdicionPartido();
       await cargar();
@@ -1252,7 +1262,7 @@ $("btn-crear-partido").addEventListener("click", async () => {
     } else {
       const r = await api("/api/partidos", {
         method: "POST",
-        body: { fecha: $("n-fecha").value, hora: $("n-hora").value, cancha: $("n-cancha").value },
+        body: { fecha: $("n-fecha").value, hora: $("n-hora").value, cancha: $("n-cancha").value, ganancia: ganancia },
       });
       cancelarEdicionPartido();
       partidoEnVista = r.id;

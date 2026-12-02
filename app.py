@@ -185,7 +185,8 @@ CREATE TABLE IF NOT EXISTS partidos (
   cancha TEXT NOT NULL,
   estado TEXT NOT NULL DEFAULT 'abierta',
   activo INTEGER NOT NULL DEFAULT 0,
-  creado TEXT NOT NULL
+  creado TEXT NOT NULL,
+  ganancia INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS nomina (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -381,6 +382,7 @@ def init_db():
         migrar_nomina(con)
         migrar_partidos(con)
         migrar_canchas(con)
+        migrar_ganancia(con)
         for clave, valor in CONFIG_DEFAULT.items():
             con.execute("INSERT OR IGNORE INTO config (clave, valor) VALUES (?,?)", (clave, valor))
         migrar_motivos(con)
@@ -462,6 +464,18 @@ def migrar_canchas(con):
         con.execute(
             "INSERT OR IGNORE INTO canchas (nombre)"
             " SELECT DISTINCT cancha FROM partidos WHERE TRIM(cancha) != ''")
+        con.commit()
+
+
+def migrar_ganancia(con):
+    """Agrega la columna 'ganancia' a la tabla partidos en bases viejas.
+
+    Permite registrar la ganancia neta de cada partido (opcional, se llena
+    después de jugarse el partido).
+    """
+    columnas = {r[1] for r in con.execute("PRAGMA table_info(partidos)")}
+    if "ganancia" not in columnas:
+        con.execute("ALTER TABLE partidos ADD COLUMN ganancia INTEGER DEFAULT 0")
         con.commit()
 
 
@@ -640,18 +654,19 @@ def permite_invitados(partido):
     return datetime.now() >= corte
 
 
-# crear_partido(fecha, hora, cancha, activo) -> guarda un partido nuevo y
+# crear_partido(fecha, hora, cancha, activo, ganancia) -> guarda un partido nuevo y
 # devuelve su id. Si "activo" es True, quita el estado "en uso" a los demás.
-def crear_partido(fecha, hora, cancha, activo=False):
+# ganancia: ganancia neta del partido (opcional, se registra después de jugarse).
+def crear_partido(fecha, hora, cancha, activo=False, ganancia=0):
     if activo:
         DB.execute("UPDATE partidos SET activo = 0 WHERE activo = 1")
     # Si la cancha no está en la lista de canchas, se guarda sola (así aparece
     # en el autocompletado de los siguientes partidos).
     DB.execute("INSERT OR IGNORE INTO canchas (nombre) VALUES (?)", (cancha,))
     cur = DB.execute(
-        "INSERT INTO partidos (fecha, hora, cancha, estado, activo, creado) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO partidos (fecha, hora, cancha, estado, activo, creado, ganancia) VALUES (?,?,?,?,?,?,?)",
         (fecha, hora, cancha, "abierta", 1 if activo else 0,
-         datetime.now().isoformat(timespec="seconds")),
+         datetime.now().isoformat(timespec="seconds"), entero(ganancia, 0)),
     )
     DB.commit()
     return cur.lastrowid
@@ -678,6 +693,7 @@ def partido_actual():
     d = dict(fila)
     d["fecha_es"] = fecha_es(d["fecha"])
     d["hora_es"] = hora_es(d["hora"])
+    d["ganancia"] = entero(d.get("ganancia"), 0)
     return d
 
 
@@ -764,6 +780,7 @@ def partidos_lista():
         d = dict(f)
         d["fecha_es"] = fecha_es(d["fecha"])
         d["hora_es"] = hora_es(d["hora"])
+        d["ganancia"] = entero(d.get("ganancia"), 0)
         cuenta = DB.execute(
             "SELECT lista, COUNT(*) n FROM nomina WHERE partido_id = ? GROUP BY lista", (d["id"],)
         ).fetchall()
@@ -776,14 +793,15 @@ def partidos_lista():
 
 def partidos_historial():
     """Los partidos guardados (historial), con su fecha, cancha, cuánta gente
-    tenía anotada y los nombres de los jugadores anotados. De más antiguo a más
-    reciente. Los nombres sirven para poder buscar por jugador en el historial."""
+    tenía anotada, la ganancia y los nombres de los jugadores anotados.
+    De más antiguo a más reciente. Los nombres sirven para poder buscar por jugador en el historial."""
     salida = []
     for f in DB.execute("SELECT * FROM partidos WHERE estado = 'guardado'"
                         " ORDER BY fecha ASC, id ASC LIMIT 500"):
         d = dict(f)
         d["fecha_es"] = fecha_es(d["fecha"])
         d["hora_es"] = hora_es(d["hora"])
+        d["ganancia"] = entero(d.get("ganancia"), 0)
         cuenta = DB.execute(
             "SELECT lista, COUNT(*) n FROM nomina WHERE partido_id = ? GROUP BY lista", (d["id"],)
         ).fetchall()

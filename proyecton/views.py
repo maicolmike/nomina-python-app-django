@@ -157,13 +157,14 @@ def api_post(request, recurso):
         fecha = (datos.get("fecha") or "").strip()
         cancha = (datos.get("cancha") or "").strip()
         hora = (datos.get("hora") or "").strip()
+        ganancia = servidor.entero(datos.get("ganancia"), 0)
         if not fecha:
             raise servidor.ErrorApp("Selecciona la fecha del partido")
         if not cancha:
             raise servidor.ErrorApp("Escribe la cancha del partido")
         if not hora:
             raise servidor.ErrorApp("Selecciona la hora del partido")
-        pid = servidor.crear_partido(fecha, hora, cancha)
+        pid = servidor.crear_partido(fecha, hora, cancha, ganancia=ganancia)
         mas_antiguo = servidor.DB.execute(
             "SELECT id FROM partidos WHERE estado NOT IN ('cancelada','guardado')"
             " ORDER BY fecha ASC, id ASC LIMIT 1"
@@ -398,9 +399,10 @@ def api_item(request, recurso, ident, accion=None):
             servidor.DB.execute("UPDATE partidos SET activo = 1 WHERE id = ?", (id_,))
         elif accion == "editar":
             servidor.verificar_partido_editable(id_)
-            for k in ("fecha", "hora", "cancha"):
-                if datos.get(k):
-                    servidor.DB.execute(f"UPDATE partidos SET {k} = ? WHERE id = ?", (datos[k], id_))
+            for k in ("fecha", "hora", "cancha", "ganancia"):
+                if datos.get(k) is not None:
+                    valor = servidor.entero(datos[k], 0) if k == "ganancia" else datos[k]
+                    servidor.DB.execute(f"UPDATE partidos SET {k} = ? WHERE id = ?", (valor, id_))
         else:
             raise servidor.ErrorApp("Acción inválida")
         servidor.DB.commit()

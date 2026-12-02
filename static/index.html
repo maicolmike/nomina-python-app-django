@@ -42,6 +42,7 @@
         <div><b>📅 Fecha:</b> <span id="d-fecha"></span></div>
         <div><b>🕕 Hora:</b> <span id="d-hora"></span></div>
         <div><b>🏟 Cancha:</b> <span id="d-cancha"></span></div>
+        <div id="d-ganancia-wrap" class="oculto"><b>💰 Ganancia:</b> <span id="d-ganancia" class="valor"></span></div>
       </div>
       <div class="acciones solo-directiva">
         <button id="btn-editar-partido" class="btn warning">✏️ Editar partido</button>
@@ -56,6 +57,7 @@
             <div id="p-cancha-sugerencias" class="sugerencias oculto"></div>
           </div>
         </label>
+        <label>Ganancia ($) <input id="p-ganancia" type="number" min="0" step="1000" placeholder="Opcional: ganancia neta del partido"></label>
         <div class="acciones ancho">
           <button id="btn-guardar-partido" class="btn morado">Guardar</button>
           <button id="btn-cancelar-partido" class="btn rojo">Cancelar</button>
@@ -190,12 +192,13 @@
           <div id="n-cancha-sugerencias" class="sugerencias oculto"></div>
         </div>
       </label>
+      <label>Ganancia ($) <input id="n-ganancia" type="number" min="0" step="1000" placeholder="Opcional: ganancia neta del partido"></label>
       <div class="acciones ancho">
         <button id="btn-crear-partido" class="btn morado">Guardar</button>
         <button id="btn-cancelar-partido-top" class="btn rojo">Cancelar</button>
         <button id="btn-nuevo-cancha" class="btn warning">➕ Agregar cancha</button>
       </div>
-      <p id="hint-partido-form" class="hint">La fecha, la hora y la cancha son obligatorias para crear el partido.</p>
+      <p id="hint-partido-form" class="hint">La fecha, la hora y la cancha son obligatorias para crear el partido. La ganancia es opcional y se registra después de jugarse el partido.</p>
     </div>
     <div id="card-cancha-nueva" class="tarjeta solo-directiva oculto">
       <h3 class="titulo-tarjeta">🏟 GESTIÓN DE CANCHAS</h3>
