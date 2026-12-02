@@ -403,6 +403,13 @@ def api_item(request, recurso, ident, accion=None):
                 if datos.get(k) is not None:
                     valor = servidor.entero(datos[k], 0) if k == "ganancia" else datos[k]
                     servidor.DB.execute(f"UPDATE partidos SET {k} = ? WHERE id = ?", (valor, id_))
+        elif accion == "editar_campos":
+            # Permite editar campos básicos (fecha, hora, cancha, ganancia) SIN cambiar el estado
+            # Útil para editar partidos en el historial ("guardado") sin reabrirlos
+            for k in ("fecha", "hora", "cancha", "ganancia"):
+                if datos.get(k) is not None:
+                    valor = servidor.entero(datos[k], 0) if k == "ganancia" else datos[k]
+                    servidor.DB.execute(f"UPDATE partidos SET {k} = ? WHERE id = ?", (valor, id_))
         else:
             raise servidor.ErrorApp("Acción inválida")
         servidor.DB.commit()

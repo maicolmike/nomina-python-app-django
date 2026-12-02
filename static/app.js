@@ -13,12 +13,14 @@ const $ = (id) => document.getElementById(id);
 // editandoConfig / editandoPartidoId / editandoMotivoId / editandoMultaId
 //              -> guardan si estamos editando algo, y qué id (para guardar)
 // partidoEnVista -> si estamos viendo la nómina de OTRO partido guardado
+// editandoPartidoDelHistorial -> true si editamos un partido en estado "guardado" (historial)
 let estado = null;
 let seleccionado = null;
 let sugerencias = [];
 let indiceActivo = -1;
 let editandoConfig = false;
 let editandoPartidoId = null;
+let editandoPartidoDelHistorial = false;
 let editandoMotivoId = null;
 let partidoEnVista = null;
 // Recuerdan si los bloques de la pestaña Multas están desplegados. Así el
@@ -287,6 +289,7 @@ function pintarHistorial() {
         <span class="detalle">${esc(p.cancha)} · ${p.en_nomina} en nómina · ${p.en_espera} en espera${p.ganancia ? ` · <span class="valor">Ganancia: ${pesos(p.ganancia)}</span>` : ""}</span></span>
       <button class="btn claro chico" data-ver-partido="${p.id}">Ver nómina</button>
       <button class="btn claro chico" data-abrir-nomina="${p.id}">Re abrir nómina</button>
+      <button class="icono" data-editar-historial="${p.id}" title="Editar partido">✏️</button>
       <button class="icono" data-borrar-historial="${p.id}" title="Borrar">🗑</button>
     </div>`).join("")
     : '<p class="vacio">Aún no hay partidos en el historial. Guarda un partido desde la lista de arriba para archivarlo aquí.</p>';
@@ -866,6 +869,20 @@ document.addEventListener("click", async (e) => {
       await cargar(partidoEnVista);
       document.querySelector('.tabs button[data-tab="nomina"]').click();
       return;
+    } else if (d.editarHistorial) {
+      const p = (estado.historial || []).find((x) => String(x.id) === d.editarHistorial);
+      if (!p) return;
+      $("n-fecha").value = p.fecha;
+      $("n-hora").value = p.hora;
+      $("n-cancha").value = p.cancha;
+      $("n-ganancia").value = p.ganancia || "";
+      editandoPartidoId = p.id;
+      editandoPartidoDelHistorial = true;
+      $("btn-crear-partido").textContent = "💾 Guardar cambios del partido";
+      $("hint-partido-form").textContent = "Estás editando un partido del historial (se queda guardado). Guarda los cambios o cancela.";
+      document.querySelector('.tabs button[data-tab="partidos"]').click();
+      mostrarFormPartido();
+      return;
     } else if (d.histPrev) {
       historialPagina = Math.max(1, historialPagina - 1);
       pintarHistorial();
@@ -1041,6 +1058,7 @@ function mostrarFormPartido() {
 // y restaura el botón a "Guardar".
 function cancelarEdicionPartido() {
   editandoPartidoId = null;
+  editandoPartidoDelHistorial = false;
   $("n-fecha").value = "";
   $("n-hora").value = "";
   $("n-cancha").value = "";
@@ -1252,7 +1270,8 @@ $("btn-crear-partido").addEventListener("click", async () => {
   try {
     const ganancia = $("n-ganancia").value;
     if (editandoPartidoId) {
-      await api(`/api/partidos/${editandoPartidoId}/editar`, {
+      const endpoint = editandoPartidoDelHistorial ? "editar_campos" : "editar";
+      await api(`/api/partidos/${editandoPartidoId}/${endpoint}`, {
         method: "POST",
         body: { fecha: $("n-fecha").value, hora: $("n-hora").value, cancha: $("n-cancha").value, ganancia: ganancia },
       });
