@@ -212,6 +212,12 @@ CREATE TABLE IF NOT EXISTS multas (
   plazo TEXT DEFAULT '',
   estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','pagada'))
 );
+CREATE TABLE IF NOT EXISTS donaciones (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre TEXT NOT NULL,
+  fecha TEXT NOT NULL,
+  valor INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS motivos_multa (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   texto TEXT NOT NULL UNIQUE,
@@ -745,6 +751,20 @@ def multas_lista():
     return salida
 
 
+# donaciones_lista() -> todas las donaciones con la fecha formateada, de la
+# más reciente a la más antigua (en la misma fecha, por nombre).
+def donaciones_lista():
+    filas = DB.execute(
+        "SELECT * FROM donaciones ORDER BY fecha DESC, nombre COLLATE NOCASE, id DESC"
+    ).fetchall()
+    salida = []
+    for f in filas:
+        d = dict(f)
+        d["fecha_es"] = fecha_es(d["fecha"])
+        salida.append(d)
+    return salida
+
+
 # jugadores_lista() -> todos los jugadores con su deuda pendiente total.
 def jugadores_lista():
     deudas = {
@@ -1043,6 +1063,7 @@ def estado_completo(rol, partido_id=None):
     pendientes = [m for m in multas if m["estado"] == "pendiente"]
     activas = [m for m in pendientes if not m["expulsado"]]
     pagadas = [m for m in multas if m["estado"] == "pagada" and not m["expulsado"]]
+    donaciones = donaciones_lista()
     return {
         "rol": rol,
         "requiere_pin": bool(c["pin"].strip()),
@@ -1070,6 +1091,11 @@ def estado_completo(rol, partido_id=None):
             "pendientes": len(activas),
             "activas": len(activas),
             "pagado": sum(m["valor"] for m in pagadas),
+        },
+        "donaciones": donaciones,
+        "resumen_donaciones": {
+            "cantidad": len(donaciones),
+            "total": sum(d["valor"] for d in donaciones),
         },
         "jugadores": jugadores_lista(),
         "partidos": partidos_lista(),
@@ -1613,9 +1639,9 @@ class Handler(BaseHTTPRequestHandler):
                 session_set(token, {"rol": "directiva", "nombre": "directiva"})
             self.responder(resultado)
             return
-        m = re.fullmatch(r"/api/(nomina|multas|jugadores|partidos|motivos|canchas)/(\d+)(?:/(\w+))?", ruta)
+        m = re.fullmatch(r"/api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas)/(\d+)(?:/(\w+))?", ruta)
         if m:
-            self.enrutar_item(m.group(1), int(m.group(2)), m.group(3), datos)
+            enrutar_item(self, m.group(1), int(m.group(2)), m.group(3), datos)
         elif ruta == "/api/nomina":
             if datos.get("texto"):
                 nombre, invitado = parsear_voy(datos["texto"])
@@ -1627,6 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
             self.responder({"ok": True, "jugador": p})
         elif ruta == "/api/multas":
             self.responder(registrar_multa(datos))
+        elif ruta == "/api/donaciones":
+            self.responder(registrar_donacion(datos))
         elif ruta == "/api/partidos":
             c = cfg()
             fecha = (datos.get("fecha") or "").strip()
@@ -1757,6 +1785,14 @@ def enrutar_item(self, recurso, ident, accion, datos):
                 raise ErrorApp("Acción inválida")
             DB.commit()
             self.responder({"ok": True})
+        elif recurso == "donaciones":
+            if self.command == "DELETE":
+                self.responder(borrar_donacion(ident))
+                return
+            if accion == "editar":
+                self.responder(editar_donacion(ident, datos))
+                return
+            raise ErrorApp("Acción inválida")
         elif recurso == "jugadores":
             if self.command == "DELETE":
                 DB.execute("DELETE FROM participantes WHERE id = ?", (ident,))
@@ -1890,6 +1926,52 @@ def limpiar_multas_pagadas(datos):
     return {"ok": True, "eliminadas": len(filas),
             "total": sum(f["valor"] for f in filas),
             "desde": inicio, "hasta": fin}
+
+
+def datos_donacion(datos):
+    """Valida los tres datos de una donación y los devuelve limpios."""
+    datos = datos or {}
+    nombre = (datos.get("nombre") or "").strip()
+    fecha = (datos.get("fecha") or "").strip()
+    valor = entero(datos.get("valor"), 0)
+    if not nombre:
+        raise ErrorApp("Escribe el nombre de la persona")
+    if not fecha:
+        raise ErrorApp("Selecciona la fecha de la donación")
+    if valor <= 0:
+        raise ErrorApp("El valor de la donación debe ser mayor a 0")
+    return nombre, fecha, valor
+
+
+def registrar_donacion(datos):
+    """Guarda una donación nueva con el nombre, la fecha y el valor."""
+    nombre, fecha, valor = datos_donacion(datos)
+    DB.execute(
+        "INSERT INTO donaciones (nombre, fecha, valor) VALUES (?,?,?)",
+        (nombre, fecha, valor),
+    )
+    DB.commit()
+    return {"ok": True}
+
+
+def editar_donacion(ident, datos):
+    """Modifica una donación existente."""
+    nombre, fecha, valor = datos_donacion(datos)
+    if not DB.execute("SELECT 1 FROM donaciones WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("La donación no existe", 404)
+    DB.execute(
+        "UPDATE donaciones SET nombre = ?, fecha = ?, valor = ? WHERE id = ?",
+        (nombre, fecha, valor, ident),
+    )
+    DB.commit()
+    return {"ok": True}
+
+
+def borrar_donacion(ident):
+    """Borra una donación."""
+    DB.execute("DELETE FROM donaciones WHERE id = ?", (ident,))
+    DB.commit()
+    return {"ok": True}
 
 
 # main() -> punto de entrada de la app. Prepara la base, arranca el servidor

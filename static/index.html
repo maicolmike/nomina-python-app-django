@@ -322,6 +322,46 @@
     <div id="lista-multas" class="lista-tarjetas"></div>
   </section>
 
+  <!-- ======================================================== DONACIONES -->
+  <section id="tab-donaciones" class="tab oculto">
+    <div class="contadores contadores-donaciones">
+      <div class="tarjeta contador">
+        <span class="etiqueta">DONACIONES</span>
+        <b id="dn-cantidad" class="morado-texto">0</b>
+      </div>
+      <div class="tarjeta contador">
+        <span class="etiqueta">TOTAL DONADO</span>
+        <b id="dn-total" class="verde-texto">$0</b>
+      </div>
+    </div>
+    <div class="tarjeta solo-directiva">
+      <button id="btn-nueva-donacion-top" class="btn morado ancho">➕ Registrar donación</button>
+    </div>
+    <div id="card-registrar-donacion" class="tarjeta solo-directiva oculto">
+      <h3 class="titulo-tarjeta">➕ REGISTRAR DONACIÓN</h3>
+      <label class="ancho">Nombre de la persona
+        <div class="autocompletar">
+          <input id="dn-nombre" autocomplete="off" placeholder="Escribe el nombre…">
+          <div id="dn-nombre-sugerencias" class="sugerencias oculto"></div>
+        </div>
+      </label>
+      <div class="rejilla">
+        <label>Fecha de la donación <input id="dn-fecha" type="date" required></label>
+        <label>Valor ($) <input id="dn-valor" type="number" min="0" step="500" placeholder="0"></label>
+      </div>
+      <div class="acciones ancho">
+        <button id="btn-guardar-donacion" class="btn morado">Guardar</button>
+        <button id="btn-cancelar-donacion" class="btn rojo">Cancelar</button>
+      </div>
+      <p class="hint">Solo se necesitan el nombre de la persona, la fecha y el valor donado.</p>
+    </div>
+    <div class="encabezado-seccion">
+      <h2 class="titulo-seccion">🎁 LISTADO DE DONACIONES <small id="dn-lista-cantidad">(0)</small></h2>
+      <button id="btn-toggle-donaciones" class="btn gris chico">Ocultar</button>
+    </div>
+    <div id="lista-donaciones" class="lista-tarjetas"></div>
+  </section>
+
   <!-- ========================================================= JUGADORES -->
   <section id="tab-jugadores" class="tab oculto">
     <div class="tarjeta solo-directiva">
@@ -413,6 +453,7 @@
   <button data-tab="partidos" class="activa"><span>📅</span>Partidos</button>
   <button data-tab="nomina"><span>📋</span>Nómina</button>
   <button data-tab="multas"><span>💸</span>Multas</button>
+  <button data-tab="donaciones"><span>🎁</span>Donaciones</button>
   <button data-tab="jugadores"><span>👥</span>Jugadores</button>
   <button data-tab="canchas"><span>🏟</span>Canchas</button>
   <button data-tab="reglamento"><span>📖</span>Reglamento</button>

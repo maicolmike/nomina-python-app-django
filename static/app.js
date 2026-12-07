@@ -134,6 +134,8 @@ function pintar() {
   $("card-crear-partido").classList.add("oculto");
   // El formulario de registro de multa solo aparece al pulsar "Registrar multa".
   $("card-registrar-multa").classList.add("oculto");
+  // El formulario de donación solo aparece al pulsar "Registrar donación".
+  $("card-registrar-donacion").classList.add("oculto");
   // El cuadro de limpieza por corte solo aparece al pulsar "Eliminar multas".
   $("card-limpiar-corte").classList.add("oculto");
   // El formulario de jugador solo aparece al pulsar "Registrar jugador".
@@ -158,6 +160,7 @@ function pintar() {
   pintarPartidos();
   pintarCanchas();
   pintarMultas();
+  pintarDonaciones();
   pintarJugadores();
   pintarConfig();
 
@@ -462,6 +465,50 @@ function tarjetaMulta(m, dir) {
     </div>`;
 }
 
+// pintarDonaciones() -> dibuja los totales y el listado de donaciones.
+let donacionesListaAbierta = true;
+
+function pintarDonaciones() {
+  const dir = estado.rol === "directiva";
+  const r = estado.resumen_donaciones;
+  $("dn-cantidad").textContent = r.cantidad;
+  $("dn-total").textContent = pesos(r.total);
+  $("dn-lista-cantidad").textContent = `(${estado.donaciones.length})`;
+  $("lista-donaciones").classList.toggle("oculto", !donacionesListaAbierta);
+  $("btn-toggle-donaciones").textContent = donacionesListaAbierta ? "Ocultar" : "Ver";
+  const donaciones = estado.donaciones;
+  $("lista-donaciones").innerHTML = donaciones.length
+    ? donaciones.map((d) => tarjetaDonacion(d, dir)).join("")
+    : '<div class="tarjeta"><p class="vacio">Sin donaciones registradas.</p></div>';
+}
+
+$("btn-toggle-donaciones").addEventListener("click", () => {
+  donacionesListaAbierta = !donacionesListaAbierta;
+  $("lista-donaciones").classList.toggle("oculto", !donacionesListaAbierta);
+  $("btn-toggle-donaciones").textContent = donacionesListaAbierta ? "Ocultar" : "Ver";
+});
+
+// tarjetaDonacion(d, dir) -> el HTML de una donación con sus datos y los
+// botones de editar/borrar para la directiva.
+function tarjetaDonacion(d, dir) {
+  const acciones = dir ? `
+    <div style="text-align:right">
+      <button class="icono" data-editar-donacion="${d.id}" title="Editar donación">✏️</button>
+      <button class="icono" data-borrar-donacion="${d.id}" title="Borrar">🗑</button>
+    </div>` : "";
+  return `
+    <div class="tarjeta">
+      <div class="encabezado-fila">
+        <div>
+          <b>${esc(d.nombre)}</b>
+          <p class="dato-multa"><span>Fecha:</span>${esc(d.fecha_es)}</p>
+          <p class="dato-multa saldo"><span>Valor:</span><b>${pesos(d.valor)}</b></p>
+        </div>
+        ${acciones}
+      </div>
+    </div>`;
+}
+
 // pintarJugadores() -> dibuja la lista de jugadores con su estado (activo,
 // expulsado, invitad@, deuda) y botones de editar para la directiva.
 // Se muestra de 10 en 10, con paginación como el historial de partidos.
@@ -682,6 +729,7 @@ document.addEventListener("click", (e) => {
     $("sugerencias").classList.add("oculto");
     $("invitado-sugerencias").classList.add("oculto");
     $("m-jugador-sugerencias").classList.add("oculto");
+    $("dn-nombre-sugerencias").classList.add("oculto");
   }
 });
 
@@ -952,6 +1000,14 @@ document.addEventListener("click", async (e) => {
     } else if (d.borrarMulta) {
       if (!confirm("¿Borrar esta multa?")) return;
       await api(`/api/multas/${d.borrarMulta}`, { method: "DELETE" });
+    } else if (d.editarDonacion) {
+      const don = estado.donaciones.find((x) => String(x.id) === d.editarDonacion);
+      if (!don) return;
+      abrirEditarDonacion(don);
+      return;
+    } else if (d.borrarDonacion) {
+      if (!confirm("¿Borrar esta donación?")) return;
+      await api(`/api/donaciones/${d.borrarDonacion}`, { method: "DELETE" });
     } else if (d.editarMotivo) {
       const mot = estado.motivos_multa.find((x) => String(x.id) === d.editarMotivo);
       if (!mot) return;
@@ -1481,6 +1537,133 @@ $("btn-guardar-multa").addEventListener("click", async () => {
     $("m-motivo-comun").value = "";
     $("m-abono").value = 0;
     $("m-plazo").value = "";
+    await cargar();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+// ---------------------------------------------------------- donaciones
+let editandoDonacionId = null;
+let donacionJugadorSugeridas = [];
+let donacionJugadorActivo = -1;
+let temporizadorDonacionJugador = null;
+
+function buscarJugadorDonacion() {
+  const q = normalizar($("dn-nombre").value);
+  const lista = estado.jugadores.filter((j) => j.activo);
+  if (!q) {
+    donacionJugadorSugeridas = [];
+  } else {
+    const empieza = lista.filter((j) => normalizar(j.nombre).startsWith(q));
+    const contiene = lista.filter((j) =>
+      normalizar(j.nombre).includes(q) && !empieza.includes(j));
+    donacionJugadorSugeridas = empieza.concat(contiene).slice(0, 10);
+  }
+  donacionJugadorActivo = -1;
+  pintarSugerenciasDonacion();
+}
+
+function pintarSugerenciasDonacion() {
+  const caja = $("dn-nombre-sugerencias");
+  if (!donacionJugadorSugeridas.length) { caja.classList.add("oculto"); return; }
+  caja.innerHTML = donacionJugadorSugeridas.map((s, n) => `
+    <div data-n="${n}" class="${n === donacionJugadorActivo ? "activa" : ""}">
+      <span>${emoji(s.genero)} ${esc(s.nombre)}</span>
+      <span class="meta">${s.miembro ? "grupo" : "invitad@"}</span>
+    </div>`).join("");
+  caja.classList.remove("oculto");
+}
+
+function elegirJugadorDonacion(s) {
+  $("dn-nombre").value = s.nombre;
+  $("dn-nombre-sugerencias").classList.add("oculto");
+}
+
+$("dn-nombre").addEventListener("input", () => {
+  clearTimeout(temporizadorDonacionJugador);
+  temporizadorDonacionJugador = setTimeout(buscarJugadorDonacion, 140);
+});
+$("dn-nombre").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    donacionJugadorActivo = Math.max(0, Math.min(donacionJugadorSugeridas.length - 1,
+      donacionJugadorActivo + (e.key === "ArrowDown" ? 1 : -1)));
+    pintarSugerenciasDonacion();
+  } else if (e.key === "Enter") {
+    if (donacionJugadorActivo >= 0 && donacionJugadorSugeridas[donacionJugadorActivo]) {
+      e.preventDefault();
+      elegirJugadorDonacion(donacionJugadorSugeridas[donacionJugadorActivo]);
+    }
+  } else if (e.key === "Escape") {
+    $("dn-nombre-sugerencias").classList.add("oculto");
+  }
+});
+$("dn-nombre-sugerencias").addEventListener("click", (e) => {
+  const div = e.target.closest("div[data-n]");
+  if (div) elegirJugadorDonacion(donacionJugadorSugeridas[Number(div.dataset.n)]);
+});
+
+function datosFormDonacion() {
+  return {
+    nombre: $("dn-nombre").value.trim(),
+    fecha: $("dn-fecha").value,
+    valor: Number($("dn-valor").value) || 0,
+  };
+}
+
+function abrirEditarDonacion(don) {
+  editandoDonacionId = don.id;
+  $("dn-nombre").value = don.nombre || "";
+  $("dn-fecha").value = don.fecha || "";
+  $("dn-valor").value = don.valor || "";
+  $("dn-nombre-sugerencias").classList.add("oculto");
+  $("btn-guardar-donacion").textContent = "💾 Guardar cambios";
+  $("card-registrar-donacion").classList.remove("oculto");
+  window.scrollTo({ top: 0 });
+}
+
+function cerrarEditarDonacion() {
+  editandoDonacionId = null;
+  donacionJugadorSugeridas = [];
+  donacionJugadorActivo = -1;
+  $("dn-nombre").value = "";
+  $("dn-fecha").value = new Date().toISOString().slice(0, 10);
+  $("dn-valor").value = "";
+  $("dn-nombre-sugerencias").classList.add("oculto");
+  $("dn-nombre-sugerencias").innerHTML = "";
+  $("btn-guardar-donacion").textContent = "Guardar";
+}
+
+$("btn-cancelar-donacion").addEventListener("click", () => {
+  cerrarEditarDonacion();
+  $("card-registrar-donacion").classList.add("oculto");
+});
+
+$("btn-nueva-donacion-top").addEventListener("click", () => {
+  const card = $("card-registrar-donacion");
+  if (card.classList.contains("oculto")) {
+    cerrarEditarDonacion();
+    card.classList.remove("oculto");
+    $("dn-nombre").focus();
+  } else {
+    card.classList.add("oculto");
+  }
+});
+
+$("btn-guardar-donacion").addEventListener("click", async () => {
+  const cuerpo = datosFormDonacion();
+  if (!cuerpo.nombre) { alert("Escribe el nombre de la persona"); return; }
+  if (!cuerpo.fecha) { alert("Selecciona la fecha de la donación"); return; }
+  if (cuerpo.valor <= 0) { alert("El valor de la donación debe ser mayor a 0"); return; }
+  try {
+    if (editandoDonacionId) {
+      await api(`/api/donaciones/${editandoDonacionId}/editar`, { method: "POST", body: cuerpo });
+    } else {
+      await api("/api/donaciones", { method: "POST", body: cuerpo });
+    }
+    cerrarEditarDonacion();
+    $("card-registrar-donacion").classList.add("oculto");
     await cargar();
   } catch (err) {
     alert(err.message);
