@@ -232,6 +232,33 @@ textarea { font-size: .85rem; }
   .contadores-partidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contadores-partidos .contador:last-child { grid-column: 1 / -1; }
 }
+/* Contabilidad: filas de origen y total general bien diferenciados. */
+.contabilidad-fila { align-items: center; }
+.contabilidad-fila .nombre { display: flex; flex-direction: column; gap: 2px; }
+.ct-monto { font-size: 1.02rem; white-space: nowrap; }
+.ct-nomina { color: var(--verde); }
+.ct-multas { color: var(--naranja); }
+.ct-donaciones { color: var(--morado); }
+.contabilidad-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid #ddd6fe;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f3e8ff, #ede9fe);
+}
+.contabilidad-total .etiqueta {
+  display: block;
+  color: var(--suave);
+  font-size: .65rem;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.contabilidad-total small { display: block; margin-top: 2px; color: var(--suave); font-size: .7rem; }
+.contabilidad-total b { color: var(--morado); font-size: 1.4rem; white-space: nowrap; }
 /* Los dos botones del módulo Multas: registrar a la izquierda y eliminar a la
    derecha, cada uno con la mitad del ancho de la tarjeta. */
 .acciones-multas { display: flex; gap: 8px; }
@@ -457,7 +484,11 @@ textarea { font-size: .85rem; }
   margin: 0 auto;
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -2px 12px rgba(0, 0, 0, .06);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tabs button {
   flex: 1;
   background: none;

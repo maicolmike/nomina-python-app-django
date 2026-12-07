@@ -161,6 +161,7 @@ function pintar() {
   pintarCanchas();
   pintarMultas();
   pintarDonaciones();
+  pintarContabilidad();
   pintarJugadores();
   pintarConfig();
 
@@ -490,6 +491,70 @@ $("btn-toggle-donaciones").addEventListener("click", () => {
   donacionesListaAbierta = !donacionesListaAbierta;
   $("lista-donaciones").classList.toggle("oculto", !donacionesListaAbierta);
   $("btn-toggle-donaciones").textContent = donacionesListaAbierta ? "Ocultar" : "Ver";
+});
+
+// pintarContabilidad() -> totales de nómina, multas y donaciones, el total
+// general y el detalle de los registros que forman cada total.
+const ctAbiertos = { nomina: false, multas: false, donaciones: false };
+
+function pintarContabilidad() {
+  const c = estado.contabilidad;
+  $("ct-nomina").textContent = pesos(c.nomina.total);
+  $("ct-multas").textContent = pesos(c.multas.total);
+  $("ct-donaciones").textContent = pesos(c.donaciones.total);
+  $("ct-total").textContent = pesos(c.total);
+  $("ct-formula").textContent =
+    `Nómina ${pesos(c.nomina.total)} + Multas ${pesos(c.multas.total)}`
+    + ` + Donaciones ${pesos(c.donaciones.total)}`;
+  $("ct-nomina-origen").textContent =
+    `${c.nomina.cantidad} partido${c.nomina.cantidad === 1 ? "" : "s"} con ganancia`;
+  $("ct-multas-origen").textContent =
+    `${c.multas.cantidad} multa${c.multas.cantidad === 1 ? "" : "s"} pagada${c.multas.cantidad === 1 ? "" : "s"}`;
+  $("ct-donaciones-origen").textContent =
+    `${c.donaciones.cantidad} donación${c.donaciones.cantidad === 1 ? "" : "es"} registrada${c.donaciones.cantidad === 1 ? "" : "s"}`;
+
+  $("ct-detalle-nomina").innerHTML = c.nomina.detalle.length
+    ? c.nomina.detalle.map((p) => `
+      <div class="fila">
+        <span class="nombre">${esc(p.fecha_es)}<small>${esc(p.cancha)}</small></span>
+        <b class="ct-monto ct-nomina">${pesos(p.ganancia)}</b>
+      </div>`).join("")
+    : '<p class="vacio">Sin partidos con ganancia registrada.</p>';
+
+  $("ct-detalle-multas").innerHTML = c.multas.detalle.length
+    ? c.multas.detalle.map((m) => {
+      const motivo = motivoCorto(m.motivo);
+      return `
+        <div class="fila">
+          <span class="nombre">${esc(m.nombre)}<small>${esc(m.fecha_es)}${motivo ? ` · ${esc(motivo)}` : ""} · Multa de ${pesos(m.valor)}</small></span>
+          <b class="ct-monto ct-multas">${pesos(m.abono)}</b>
+        </div>`;
+    }).join("")
+    : '<p class="vacio">Sin abonos de multas registrados.</p>';
+
+  $("ct-detalle-donaciones").innerHTML = c.donaciones.detalle.length
+    ? c.donaciones.detalle.map((d) => `
+      <div class="fila">
+        <span class="nombre">${esc(d.nombre)}<small>${esc(d.fecha_es)}</small></span>
+        <b class="ct-monto ct-donaciones">${pesos(d.valor)}</b>
+      </div>`).join("")
+    : '<p class="vacio">Sin donaciones registradas.</p>';
+
+  for (const clave of ["nomina", "multas", "donaciones"]) {
+    const boton = document.querySelector(`[data-toggle-ct="${clave}"]`);
+    const detalle = $(`ct-detalle-${clave}`);
+    if (!boton || !detalle) continue;
+    boton.textContent = ctAbiertos[clave] ? "Ocultar" : "Ver";
+    detalle.classList.toggle("oculto", !ctAbiertos[clave]);
+  }
+}
+
+document.querySelectorAll("[data-toggle-ct]").forEach((b) => {
+  b.addEventListener("click", () => {
+    const clave = b.dataset.toggleCt;
+    ctAbiertos[clave] = !ctAbiertos[clave];
+    pintarContabilidad();
+  });
 });
 
 // tarjetaDonacion(d, dir) -> el HTML de una donación con sus datos y los

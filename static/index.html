@@ -375,6 +375,67 @@
     <div id="lista-donaciones" class="lista-tarjetas"></div>
   </section>
 
+  <!-- ====================================================== CONTABILIDAD -->
+  <section id="tab-contabilidad" class="tab oculto">
+    <h2 class="titulo-seccion">📊 CONTABILIDAD</h2>
+    <div class="tarjeta contabilidad-resumen">
+      <h3 class="titulo-tarjeta">💰 DE DÓNDE SALE EL DINERO</h3>
+      <p class="hint">Se calcula automáticamente con la ganancia de los partidos, las multas pagadas y las donaciones.</p>
+      <div class="fila contabilidad-fila">
+        <span class="nombre">📋 Nómina
+          <small id="ct-nomina-origen">Ganancia registrada en los partidos</small>
+        </span>
+        <b id="ct-nomina" class="ct-monto ct-nomina">$0</b>
+      </div>
+      <div class="fila contabilidad-fila">
+        <span class="nombre">💸 Multas
+          <small id="ct-multas-origen">Solo multas pagadas</small>
+        </span>
+        <b id="ct-multas" class="ct-monto ct-multas">$0</b>
+      </div>
+      <div class="fila contabilidad-fila">
+        <span class="nombre">🎁 Donaciones
+          <small id="ct-donaciones-origen">Aportes recibidos</small>
+        </span>
+        <b id="ct-donaciones" class="ct-monto ct-donaciones">$0</b>
+      </div>
+      <div class="contabilidad-total">
+        <div>
+          <span class="etiqueta">TOTAL GENERAL</span>
+          <small id="ct-formula">Nómina + Multas + Donaciones</small>
+        </div>
+        <b id="ct-total">$0</b>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-seccion">📋 DETALLE DE NÓMINA</h3>
+        <button class="btn gris chico" data-toggle-ct="nomina">Ver</button>
+      </div>
+      <p class="hint">Se suma la ganancia registrada en cada partido; los cancelados no cuentan.</p>
+      <div id="ct-detalle-nomina" class="lista oculto"></div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-seccion">💸 DETALLE DE MULTAS</h3>
+        <button class="btn gris chico" data-toggle-ct="multas">Ver</button>
+      </div>
+      <p class="hint">Solo se suman las multas que ya están pagadas; las pendientes y sus abonos no cuentan porque ese dinero aún no se ha recibido.</p>
+      <div id="ct-detalle-multas" class="lista oculto"></div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-seccion">🎁 DETALLE DE DONACIONES</h3>
+        <button class="btn gris chico" data-toggle-ct="donaciones">Ver</button>
+      </div>
+      <p class="hint">Se suma el valor de cada donación registrada.</p>
+      <div id="ct-detalle-donaciones" class="lista oculto"></div>
+    </div>
+  </section>
+
   <!-- ========================================================= JUGADORES -->
   <section id="tab-jugadores" class="tab oculto">
     <div class="tarjeta solo-directiva">
@@ -467,6 +528,7 @@
   <button data-tab="nomina"><span>📋</span>Nómina</button>
   <button data-tab="multas"><span>💸</span>Multas</button>
   <button data-tab="donaciones"><span>🎁</span>Donaciones</button>
+  <button data-tab="contabilidad"><span>📊</span>Contabilidad</button>
   <button data-tab="jugadores"><span>👥</span>Jugadores</button>
   <button data-tab="canchas"><span>🏟</span>Canchas</button>
   <button data-tab="reglamento"><span>📖</span>Reglamento</button>

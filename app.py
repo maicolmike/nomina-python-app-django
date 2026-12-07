@@ -765,6 +765,43 @@ def donaciones_lista():
     return salida
 
 
+# contabilidad() -> totales de dinero recolectado por cada fuente (nómina,
+# multas y donaciones) con el detalle de los registros que forman cada total.
+# Nómina: ganancia registrada en los partidos no cancelados.
+# Multas: solo las que ya están pagadas (dinero que ya se recibió).
+def contabilidad():
+    nomina = []
+    for f in DB.execute(
+        "SELECT id, fecha, cancha, ganancia FROM partidos"
+        " WHERE estado != 'cancelada' AND ganancia > 0"
+        " ORDER BY fecha DESC, id DESC"
+    ):
+        d = dict(f)
+        d["fecha_es"] = fecha_es(d["fecha"])
+        nomina.append(d)
+    multas = []
+    for f in DB.execute(
+        "SELECT m.id, m.fecha, m.valor, m.abono, m.estado, m.motivo, p.nombre"
+        " FROM multas m JOIN participantes p ON p.id = m.participante_id"
+        " WHERE m.estado = 'pagada' ORDER BY m.fecha DESC, m.id DESC"
+    ):
+        d = dict(f)
+        d["fecha_es"] = fecha_es(d["fecha"])
+        multas.append(d)
+    donaciones = donaciones_lista()
+    total_nomina = sum(p["ganancia"] for p in nomina)
+    total_multas = sum(m["abono"] for m in multas)
+    total_donaciones = sum(d["valor"] for d in donaciones)
+    return {
+        "nomina": {"total": total_nomina, "cantidad": len(nomina), "detalle": nomina},
+        "multas": {"total": total_multas, "cantidad": len(multas), "detalle": multas},
+        "donaciones": {
+            "total": total_donaciones, "cantidad": len(donaciones), "detalle": donaciones,
+        },
+        "total": total_nomina + total_multas + total_donaciones,
+    }
+
+
 # jugadores_lista() -> todos los jugadores con su deuda pendiente total.
 def jugadores_lista():
     deudas = {
@@ -1102,6 +1139,7 @@ def estado_completo(rol, partido_id=None):
             "cantidad": len(donaciones),
             "total": sum(d["valor"] for d in donaciones),
         },
+        "contabilidad": contabilidad(),
         "jugadores": jugadores_lista(),
         "partidos": partidos_lista(),
         "resumen_partidos": resumen_partidos,
