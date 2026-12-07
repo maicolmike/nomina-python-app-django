@@ -222,11 +222,15 @@ textarea { font-size: .85rem; }
    pantallas angostas, bajan a dos filas en vez de desbordarse. */
 .contadores-multas { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
 .contadores-multas .contador { width: auto; }
+.contadores-partidos { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+.contadores-partidos .contador { width: auto; }
 .contadores-donaciones { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 .contadores-donaciones .contador { width: auto; }
 /* En celular los cuatro cuadros pasan a 2 x 2 para que se lean completos. */
 @media (max-width: 560px) {
   .contadores-multas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contadores-partidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contadores-partidos .contador:last-child { grid-column: 1 / -1; }
 }
 /* Los dos botones del módulo Multas: registrar a la izquierda y eliminar a la
    derecha, cada uno con la mitad del ancho de la tarjeta. */

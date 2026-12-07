@@ -240,6 +240,10 @@ function pintarPartidos() {
   const dir = estado.rol === "directiva";
   const activoId = estado.partido_activo_id;
   const vistaId = estado.partido_vista_id;
+  const r = estado.resumen_partidos;
+  $("p-vigentes").textContent = r.vigentes;
+  $("p-jugados").textContent = r.jugados;
+  $("p-total-recaudado").textContent = pesos(r.recaudado);
   $("c-partidos").textContent = `(${estado.partidos.length})`;
   $("lista-partidos").innerHTML = estado.partidos.map((p) => `
     <div class="tarjeta">

@@ -1064,6 +1064,11 @@ def estado_completo(rol, partido_id=None):
     activas = [m for m in pendientes if not m["expulsado"]]
     pagadas = [m for m in multas if m["estado"] == "pagada" and not m["expulsado"]]
     donaciones = donaciones_lista()
+    resumen_partidos = dict(DB.execute(
+        "SELECT COALESCE(SUM(CASE WHEN estado != 'cancelada' THEN ganancia ELSE 0 END), 0) AS recaudado,"
+        " COALESCE(SUM(CASE WHEN estado = 'guardado' THEN 1 ELSE 0 END), 0) AS jugados,"
+        " COALESCE(SUM(CASE WHEN estado NOT IN ('guardado','cancelada') THEN 1 ELSE 0 END), 0) AS vigentes"
+        " FROM partidos").fetchone())
     return {
         "rol": rol,
         "requiere_pin": bool(c["pin"].strip()),
@@ -1099,6 +1104,7 @@ def estado_completo(rol, partido_id=None):
         },
         "jugadores": jugadores_lista(),
         "partidos": partidos_lista(),
+        "resumen_partidos": resumen_partidos,
         "canchas": canchas_lista("", 200),
         "texto": texto_whatsapp(partido),
     }
