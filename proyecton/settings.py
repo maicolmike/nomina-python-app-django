@@ -17,6 +17,9 @@ SECRET_KEY = 'django-insecure-54+p791$byd4gbhwx3#*z^##v=8vh^#@z&g0nnh*faq8upq#l+
 # Producción: False para no mostrar errores sensibles.
 DEBUG = False
 
+# Permite subir backups de hasta 10 MB (el JSON viaja en base64, ~33% más).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
+
 # En PythonAnywhere tu página queda como TUUSUARIO.pythonanywhere.com.
 # Con ['*'] se acepta cualquier dominio (más simple de configurar).
 ALLOWED_HOSTS = ['*']

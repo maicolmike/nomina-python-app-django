@@ -1681,11 +1681,44 @@ $("btn-backup").addEventListener("click", async () => {
   if (!confirm("¿Crear una copia de seguridad de la base de datos?")) return;
   try {
     const r = await api("/api/config/backup", { method: "POST" });
-    aviso(`Backup creado: ${r.archivo} (en la carpeta backups/).`);
+    aviso(`Backup creado: ${r.archivo} (${r.en_descargas ? "en la carpeta backups/ y en Descargas" : "en la carpeta backups/"}).`);
   } catch (err) {
     aviso(err.message, true);
   }
 });
+
+$("btn-importar-backup").addEventListener("click", () => {
+  $("input-importar-backup").click();
+});
+
+$("input-importar-backup").addEventListener("change", async () => {
+  const input = $("input-importar-backup");
+  const archivo = input.files && input.files[0];
+  input.value = "";
+  if (!archivo) return;
+  if (archivo.size > 10 * 1024 * 1024) {
+    aviso("El archivo es demasiado grande (máximo 10 MB).", true);
+    return;
+  }
+  if (!confirm(`¿Importar el backup "${archivo.name}"?\n\nSe reemplazarán TODOS los datos actuales. Antes se guarda un backup automático de seguridad.`)) return;
+  try {
+    const contenido = await leerArchivoBase64(archivo);
+    const r = await api("/api/config/importar", { method: "POST", body: { nombre: archivo.name, contenido } });
+    alert(`Backup importado: ${r.archivo}\n\nLa página se recargará con los datos importados.`);
+    location.reload();
+  } catch (err) {
+    aviso(err.message, true);
+  }
+});
+
+function leerArchivoBase64(archivo) {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result || "").split(",", 2)[1] || "");
+    lector.onerror = () => reject(new Error("No se pudo leer el archivo"));
+    lector.readAsDataURL(archivo);
+  });
+}
 
 // ------------------------------------------------------- whatsapp y login
 // "estado.texto" es el mensaje listo para pegar en WhatsApp que arma el servidor.

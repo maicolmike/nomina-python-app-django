@@ -385,9 +385,11 @@
       <h3 class="titulo-tarjeta">💾 COPIA DE SEGURIDAD</h3>
       <p class="detalle">Crea una copia completa de la base de datos (jugadores,
         nóminas, partidos y multas). Los archivos quedan guardados en la carpeta
-        <b>backups/</b> del proyecto.</p>
+        <b>backups/</b> del proyecto y en tu carpeta de <b>Descargas</b>.</p>
       <div class="acciones">
-        <button id="btn-backup" class="btn respaldo" title="Crea backup_nomina_FECHA.db en la carpeta backups/">🗄️ Hacer backup ahora</button>
+        <button id="btn-backup" class="btn respaldo" title="Crea backup_nomina_FECHA.db en la carpeta backups/ y en Descargas">🗄️ Hacer backup ahora</button>
+        <button id="btn-importar-backup" class="btn respaldo" title="Selecciona un archivo backup_nomina_FECHA.db para reemplazar la base actual">📥 Importar backup</button>
+        <input id="input-importar-backup" type="file" accept=".db,.sqlite,.sqlite3" class="oculto">
       </div>
     </div>
   </section>

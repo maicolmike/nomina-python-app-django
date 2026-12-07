@@ -9,11 +9,14 @@ Ejecutar:  python3 app.py     ->  http://localhost:8000
 # IMPORTS (librerías que usa el proyecto)
 # -----------------------------------------------------------------------------
 # Solo usamos librerías que vienen con Python (no hay que instalar nada extra).
+import base64        # para recibir el archivo de backup que sube el navegador
 import json          # para leer/escribir datos en formato JSON (la API)
 import os            # rutas de archivos (donde está la base de datos, la carpeta static...)
 import re            # expresiones regulares, para buscar patrones en textos
 import secrets       # genera tokens aleatorios y seguros para las sesiones de la directiva
+import shutil        # copiar el backup también a la carpeta de Descargas
 import sqlite3       # la base de datos (guardar jugadores, multas, nómina...)
+import tempfile      # archivo temporal para validar el backup antes de importarlo
 import threading     # permite que el servidor atienda varias peticiones a la vez
 import unicodedata   # quita tildes a los nombres (para buscar mejor)
 from datetime import date, datetime, timedelta, time  # manejo de fechas y horas
@@ -822,10 +825,48 @@ def partidos_historial():
     return salida
 
 
+def carpeta_descargas():
+    """Devuelve la carpeta de Descargas del usuario (Windows, WSL o Linux),
+    o None si no se encuentra. En WSL se usa la de Windows, que es la que
+    abre el navegador cuando descarga archivos."""
+    candidatas = []
+    if os.name == "nt":
+        candidatas.append(os.path.join(os.path.expanduser("~"), "Downloads"))
+    elif os.path.isdir("/mnt/c/Users"):
+        base = "/mnt/c/Users"
+        usuarios = [u for u in sorted(os.listdir(base))
+                    if u.lower() not in ("default", "default user", "public", "all users")]
+        propio = (os.environ.get("USER") or "").lower()
+        usuarios.sort(key=lambda u: not (u.lower().startswith(propio[:4]) and propio))
+        for usuario in usuarios:
+            candidatas.append(os.path.join(base, usuario, "Downloads"))
+    candidatas += [
+        os.path.join(os.path.expanduser("~"), "Descargas"),
+        os.path.join(os.path.expanduser("~"), "Downloads"),
+    ]
+    config = os.path.join(os.path.expanduser("~"), ".config", "user-dirs.dirs")
+    try:
+        with open(config, encoding="utf-8") as fh:
+            for linea in fh:
+                if linea.startswith("XDG_DOWNLOAD_DIR="):
+                    ruta = linea.split("=", 1)[1].strip().strip('"')
+                    candidatas.insert(0, ruta.replace("$HOME", os.path.expanduser("~")))
+    except OSError:
+        pass
+    for ruta in candidatas:
+        if os.path.isdir(ruta):
+            return ruta
+    return None
+
+
+TABLAS_BACKUP = ("participantes", "multas", "partidos", "nomina", "config", "motivos_multa")
+
+
 def hacer_backup():
     """Copia de seguridad de la base de datos: crea backup_nomina_AAAAMMDD_HHMM.db
-    en la carpeta "backups" del proyecto, usando la copia segura de SQLite
-    (funciona aunque la app esté abierta). Devuelve el nombre del archivo creado."""
+    en la carpeta "backups" del proyecto y otra copia igual en Descargas, usando
+    la copia segura de SQLite (funciona aunque la app esté abierta). Devuelve el
+    nombre del archivo creado y si se pudo copiar a Descargas."""
     if not os.path.exists(DB_PATH):
         raise ErrorApp("No existe la base de datos")
     dir_backup = os.path.join(BASE_DIR, "backups")
@@ -839,7 +880,60 @@ def hacer_backup():
     finally:
         dst.close()
         src.close()
-    return {"ok": True, "archivo": os.path.basename(destino)}
+    en_descargas = False
+    descargas = carpeta_descargas()
+    if descargas:
+        try:
+            shutil.copy2(destino, os.path.join(descargas, os.path.basename(destino)))
+            en_descargas = True
+        except OSError:
+            pass
+    return {"ok": True, "archivo": os.path.basename(destino), "en_descargas": en_descargas}
+
+
+def importar_backup(datos):
+    """Reemplaza la base actual con el backup que sube el navegador. Antes de
+    reemplazarla guarda una copia de seguridad de la base actual y valida que
+    el archivo sea un SQLite de la nómina."""
+    datos = datos or {}
+    contenido = str(datos.get("contenido") or "").strip()
+    nombre = os.path.basename(str(datos.get("nombre") or "backup.db").strip())
+    if not contenido:
+        raise ErrorApp("Selecciona un archivo de backup")
+    try:
+        crudo = base64.b64decode(contenido, validate=True)
+    except (ValueError, TypeError):
+        raise ErrorApp("No se pudo leer el archivo de backup")
+    if not crudo:
+        raise ErrorApp("El archivo de backup está vacío")
+    if len(crudo) > 10 * 1024 * 1024:
+        raise ErrorApp("El archivo es demasiado grande (máximo 10 MB)")
+    if not crudo.startswith(b"SQLite format 3\x00"):
+        raise ErrorApp("El archivo no es una base de datos SQLite válida")
+    temporal = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
+    try:
+        temporal.write(crudo)
+        temporal.close()
+        origen = sqlite3.connect(temporal.name)
+        try:
+            if origen.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ErrorApp("El archivo de backup está dañado")
+            tablas = {f[0] for f in origen.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not set(TABLAS_BACKUP).issubset(tablas):
+                raise ErrorApp("El archivo no parece un backup de la nómina")
+            hacer_backup()
+            origen.backup(DB._actual())
+            DB.commit()
+        finally:
+            origen.close()
+    finally:
+        try:
+            os.unlink(temporal.name)
+        except OSError:
+            pass
+    init_db()
+    return {"ok": True, "archivo": nombre}
 
 
 def borrar_historial(datos=None):
@@ -1510,6 +1604,14 @@ class Handler(BaseHTTPRequestHandler):
         # Copia de seguridad: POST /api/config/backup
         if ruta == "/api/config/backup":
             self.responder(hacer_backup())
+            return
+        # Importar una copia de seguridad: POST /api/config/importar
+        if ruta == "/api/config/importar":
+            token = self.token()
+            resultado = importar_backup(datos)
+            if token:
+                session_set(token, {"rol": "directiva", "nombre": "directiva"})
+            self.responder(resultado)
             return
         m = re.fullmatch(r"/api/(nomina|multas|jugadores|partidos|motivos|canchas)/(\d+)(?:/(\w+))?", ruta)
         if m:

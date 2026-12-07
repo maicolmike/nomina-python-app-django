@@ -23,6 +23,8 @@ urlpatterns = [
     re_path(r"^api/multas/limpiar$", views.api_multas_limpiar),
     # Copia de seguridad de la base de datos
     re_path(r"^api/config/backup$", views.api_backup),
+    # Importar una copia de seguridad (archivo .db subido desde la interfaz)
+    re_path(r"^api/config/importar$", views.api_importar),
     # API sobre un elemento concreto: /api/nomina/3, /api/multas/2/pagar...
     re_path(r"^api/(nomina|multas|jugadores|partidos|motivos|canchas)/(\d+)(?:/(\w+))?$",
             views.api_item),

@@ -216,6 +216,18 @@ def api_backup(request, **kwargs):
 
 @csrf_exempt
 @_manejar_errors
+def api_importar(request, **kwargs):
+    """POST /api/config/importar: reemplaza la base con un backup subido."""
+    _exigir_directiva(request)
+    token = _token(request)
+    resultado = servidor.importar_backup(_cuerpo(request))
+    if token:
+        servidor.session_set(token, {"rol": "directiva", "nombre": "directiva"})
+    return _responder(resultado)
+
+
+@csrf_exempt
+@_manejar_errors
 def api_historial(request, **kwargs):
     """DELETE /api/partidos/historial: borra todo el historial, o solo el de
     un año si el cuerpo trae {"anio": "2026"}."""
