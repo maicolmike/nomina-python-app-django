@@ -724,7 +724,10 @@ def multas_lista():
     plazo_dias = entero(cfg()["plazo_dias"], 15)
     filas = DB.execute(
         "SELECT m.*, p.nombre, p.genero, p.expulsado FROM multas m JOIN participantes p"
-        " ON p.id = m.participante_id ORDER BY p.nombre COLLATE NOCASE, m.fecha, m.id"
+        " ON p.id = m.participante_id"
+        " ORDER BY (SELECT MIN(m2.fecha) FROM multas m2"
+        "           WHERE m2.participante_id = m.participante_id),"
+        " p.nombre COLLATE NOCASE, m.fecha, m.id"
     ).fetchall()
     salida = []
     for f in filas:
