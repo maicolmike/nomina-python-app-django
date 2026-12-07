@@ -525,3 +525,4 @@ textarea { font-size: .85rem; }
   gap: 10px;
 }
 .modal-caja h3 { margin: 0; font-size: 1rem; }
+.modal-caja.modal-multa { width: min(430px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }

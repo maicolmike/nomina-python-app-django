@@ -140,6 +140,7 @@ function pintar() {
   $("card-limpiar-corte").classList.add("oculto");
   // El formulario de jugador solo aparece al pulsar "Registrar jugador".
   $("card-registrar-jugador").classList.add("oculto");
+  $("modal-multa-nomina").classList.add("oculto");
   $("btn-login").classList.toggle("oculto", dir || !estado.requiere_pin);
   $("btn-logout").classList.toggle("oculto", !dir || !estado.requiere_pin);
 
@@ -231,6 +232,7 @@ function filaJugador(i, n, dir, destino) {
       ${i.miembro ? "" : '<span class="etq gris">invitad@</span>'}</span>
     ${dir ? `<button class="btn gris chico" data-mover="${i.id}" data-lista="${destino}">${
       destino === "espera" ? "→ espera" : "→ nómina"}</button>
+      ${i.pid ? `<button class="icono" data-multa-jugador="${i.pid}" data-multa-nombre="${esc(i.nombre)}" title="Registrar multa">💸</button>` : ""}
       <button class="icono" data-quitar="${i.id}" title="Quitar">🗑</button>` : ""}
   </div>`;
 }
@@ -1038,7 +1040,10 @@ document.addEventListener("click", async (e) => {
   if (!b || !estado) return;
   const d = b.dataset;
   try {
-    if (d.quitar) {
+    if (d.multaJugador) {
+      abrirMultaNomina(d.multaJugador, d.multaNombre);
+      return;
+    } else if (d.quitar) {
       const r = await api(`/api/nomina/${d.quitar}`, { method: "DELETE" });
       aviso(r.mensaje);
     } else if (d.mover) {
@@ -1520,6 +1525,125 @@ $("btn-crear-partido").addEventListener("click", async () => {
       await cargar(partidoEnVista);
       document.querySelector('.tabs button[data-tab="nomina"]').click();
     }
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+let multaNominaJugadorId = null;
+let multaNominaJugadorNombre = "";
+
+function pintarMotivosMultaNomina(seleccionarTexto = "") {
+  $("mn-motivo").innerHTML = '<option value="">— Elegir motivo —</option>'
+    + (estado.motivos_multa || []).map((m) =>
+      `<option value="${m.valor}" data-texto="${esc(m.texto)}">${esc(motivoCorto(m.texto))} (${pesos(m.valor)})</option>`).join("");
+  if (seleccionarTexto) {
+    const buscado = seleccionarTexto.trim().toLowerCase();
+    const indice = [...$("mn-motivo").options].findIndex((o) =>
+      (o.dataset.texto || "").trim().toLowerCase() === buscado);
+    if (indice >= 0) $("mn-motivo").selectedIndex = indice;
+  }
+}
+
+function abrirMultaNomina(pid, nombre) {
+  multaNominaJugadorId = pid;
+  multaNominaJugadorNombre = nombre || "Jugador";
+  $("mn-jugador-nombre").textContent = multaNominaJugadorNombre;
+  pintarMotivosMultaNomina();
+  $("mn-motivo").selectedIndex = 0;
+  $("mn-fecha").value = new Date().toISOString().slice(0, 10);
+  $("mn-abono").value = 0;
+  $("mn-plazo").value = "";
+  $("mn-form-motivo").classList.add("oculto");
+  $("mn-motivo-nuevo").value = "";
+  $("mn-motivo-nuevo-valor").value = "";
+  $("modal-multa-nomina").classList.remove("oculto");
+  $("mn-motivo").focus();
+}
+
+function cerrarMultaNomina() {
+  $("modal-multa-nomina").classList.add("oculto");
+  multaNominaJugadorId = null;
+  multaNominaJugadorNombre = "";
+  $("mn-motivo").selectedIndex = 0;
+  $("mn-abono").value = 0;
+  $("mn-plazo").value = "";
+  $("mn-form-motivo").classList.add("oculto");
+  $("mn-motivo-nuevo").value = "";
+  $("mn-motivo-nuevo-valor").value = "";
+}
+
+$("mn-cancelar").addEventListener("click", cerrarMultaNomina);
+
+$("mn-nuevo-motivo").addEventListener("click", () => {
+  $("mn-form-motivo").classList.remove("oculto");
+  $("mn-motivo-nuevo").focus();
+});
+
+$("mn-cancelar-motivo").addEventListener("click", () => {
+  $("mn-form-motivo").classList.add("oculto");
+  $("mn-motivo-nuevo").value = "";
+  $("mn-motivo-nuevo-valor").value = "";
+});
+
+$("mn-guardar-motivo").addEventListener("click", async () => {
+  const texto = $("mn-motivo-nuevo").value.trim();
+  const valor = Number($("mn-motivo-nuevo-valor").value);
+  if (!texto) {
+    alert("Escribe el motivo de la multa");
+    return;
+  }
+  if (!valor || valor <= 0) {
+    alert("El valor del motivo debe ser mayor a 0");
+    return;
+  }
+  try {
+    await api("/api/motivos", { method: "POST", body: { texto, valor } });
+    $("mn-form-motivo").classList.add("oculto");
+    $("mn-motivo-nuevo").value = "";
+    $("mn-motivo-nuevo-valor").value = "";
+    estado = await api("/api/estado" + (partidoEnVista ? `?id=${partidoEnVista}` : ""));
+    pintarMultas();
+    pintarMotivosMultaNomina(texto);
+    $("mn-motivo").focus();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("mn-guardar").addEventListener("click", async () => {
+  const opMotivo = $("mn-motivo").selectedOptions[0];
+  const motivo = opMotivo && opMotivo.dataset.texto ? opMotivo.dataset.texto : "";
+  const valor = opMotivo && opMotivo.value ? opMotivo.value : 0;
+  const fecha = $("mn-fecha").value;
+  if (!multaNominaJugadorId) {
+    alert("No se identificó el jugador de la multa");
+    return;
+  }
+  if (!motivo) {
+    alert("Selecciona el motivo de la multa");
+    return;
+  }
+  if (!fecha) {
+    alert("Selecciona la fecha de la multa");
+    return;
+  }
+  try {
+    await api("/api/multas", {
+      method: "POST",
+      body: {
+        participante_id: multaNominaJugadorId,
+        fecha,
+        valor,
+        abono: $("mn-abono").value,
+        motivo,
+        plazo: $("mn-plazo").value,
+      },
+    });
+    const nombre = multaNominaJugadorNombre;
+    cerrarMultaNomina();
+    await cargar(partidoEnVista);
+    aviso(`Multa registrada a ${nombre}.`);
   } catch (err) {
     alert(err.message);
   }

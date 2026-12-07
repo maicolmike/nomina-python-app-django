@@ -560,6 +560,37 @@
   </div>
 </div>
 
+<!-- Ventana modal para registrar una multa desde la nómina del partido.
+     El jugador queda fijo: se toma de la fila donde se pulsó 💸. -->
+<div id="modal-multa-nomina" class="modal oculto">
+  <div class="modal-caja modal-multa">
+    <h3>💸 Registrar multa</h3>
+    <p class="detalle">Jugador: <b id="mn-jugador-nombre">—</b></p>
+    <label class="ancho">Motivo
+      <select id="mn-motivo"><option value="">— Elegir motivo —</option></select>
+    </label>
+    <div class="rejilla">
+      <label>Fecha de la multa <input id="mn-fecha" type="date" required></label>
+      <label>Abono ($) <input id="mn-abono" type="number" min="0" step="500" value="0"></label>
+      <label class="ancho">Plazo máximo <input id="mn-plazo" type="date"></label>
+    </div>
+    <div class="acciones">
+      <button id="mn-guardar" class="btn morado">Guardar</button>
+      <button id="mn-cancelar" class="btn rojo">Cancelar</button>
+      <button id="mn-nuevo-motivo" class="btn warning">➕ Agregar motivo</button>
+    </div>
+    <div id="mn-form-motivo" class="rejilla oculto">
+      <label>Nuevo motivo <input id="mn-motivo-nuevo" placeholder="Ej: llegó tarde"></label>
+      <label>Valor ($) <input id="mn-motivo-nuevo-valor" type="number" min="0" step="500"></label>
+      <div class="acciones ancho">
+        <button id="mn-guardar-motivo" class="btn morado">Guardar motivo</button>
+        <button id="mn-cancelar-motivo" class="btn claro">Cancelar</button>
+      </div>
+    </div>
+    <p class="hint">El plazo vacío se calcula automáticamente con los días configurados.</p>
+  </div>
+</div>
+
 <script src="/app.js"></script>
 </body>
 </html>
