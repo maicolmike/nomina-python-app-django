@@ -335,16 +335,30 @@ function pintarCanchasNomina() {
     </div>`).join("") : '<p class="vacio">Aún no hay canchas guardadas.</p>';
 }
 
+const CANCHAS_POR_PAGINA = 10;
+let canchasPagina = 1;
+
 function pintarCanchasPestana() {
   const canchas = estado.canchas || [];
   const cont = $("lista-canchas-pestana");
   if (!cont) return;
-  cont.innerHTML = canchas.length ? canchas.map((c) => `
+  const totalPaginas = Math.max(1, Math.ceil(canchas.length / CANCHAS_POR_PAGINA));
+  canchasPagina = Math.max(1, Math.min(canchasPagina, totalPaginas));
+  const desde = (canchasPagina - 1) * CANCHAS_POR_PAGINA;
+  const pagina = canchas.slice(desde, desde + CANCHAS_POR_PAGINA);
+  const contenido = pagina.length ? pagina.map((c) => `
     <div class="fila">
       <span class="nombre">🏟 ${esc(c.nombre)}</span>
       <button class="icono" data-editar-cancha="${c.id}" title="Editar cancha">✏️</button>
-      <button class="icono" data-borrar-cancha="${c.id}" title="Borrar cancha">🗑</button>
+      <button class="icono" data-borrar-cancha="${c.id}" title="Borrar">🗑</button>
     </div>`).join("") : '<p class="vacio">Aún no hay canchas guardadas.</p>';
+  const controles = canchas.length ? `
+    <div class="acciones paginacion">
+      <button class="btn claro chico" data-canchas-prev="1" ${canchasPagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${canchasPagina} de ${totalPaginas}</span>
+      <button class="btn claro chico" data-canchas-next="1" ${canchasPagina >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
+    </div>` : "";
+  cont.innerHTML = contenido + controles;
 }
 
 // autocompletarCancha(idInput, idCont) -> hace que escribir en el campo de cancha
@@ -379,6 +393,28 @@ autocompletarCancha("p-cancha", "p-cancha-sugerencias");
 
 // pintarMultas() -> dibuja el resumen (deuda total, vencidas), los motivos de
 // multa y las tarjetas de multas, separando activos de eliminados del grupo.
+const MULTAS_POR_PAGINA = 5;
+const multasPaginas = { activas: 1, pagadas: 1, expulsados: 1 };
+
+// paginaMultas() -> arma las tarjetas de una página (5 registros) y los
+// controles anterior/siguiente para cada listado de multas.
+function paginaMultas(clave, lista, dir, vacio) {
+  const totalPaginas = Math.max(1, Math.ceil(lista.length / MULTAS_POR_PAGINA));
+  multasPaginas[clave] = Math.max(1, Math.min(multasPaginas[clave], totalPaginas));
+  const desde = (multasPaginas[clave] - 1) * MULTAS_POR_PAGINA;
+  const pagina = lista.slice(desde, desde + MULTAS_POR_PAGINA);
+  const tarjetas = pagina.length
+    ? pagina.map((m) => tarjetaMulta(m, dir)).join("")
+    : `<div class="tarjeta"><p class="vacio">${vacio}</p></div>`;
+  const controles = lista.length ? `
+    <div class="acciones paginacion">
+      <button class="btn claro chico" data-multas-prev="${clave}" ${multasPaginas[clave] <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${multasPaginas[clave]} de ${totalPaginas}</span>
+      <button class="btn claro chico" data-multas-next="${clave}" ${multasPaginas[clave] >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
+    </div>` : "";
+  return `<div class="lista-tarjetas">${tarjetas}</div>${controles}`;
+}
+
 function pintarMultas() {
   const dir = estado.rol === "directiva";
   $("c-activas").textContent = estado.resumen_multas.activas;
@@ -408,21 +444,21 @@ function pintarMultas() {
       <button class="btn gris chico" data-toggle-multas="1">${multasActivasAbiertas ? "Ocultar" : "Ver"}</button>
     </div>
     <div id="lista-multas-activas" class="${multasActivasAbiertas ? "" : "oculto"}">
-      <div class="lista-tarjetas">${pendientes.length ? pendientes.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas pendientes.</p></div>'}</div>
+      ${paginaMultas("activas", pendientes, dir, "Sin multas pendientes.")}
     </div>
     <div class="encabezado-seccion">
       <h2 class="titulo-seccion">✅ MULTAS PAGADAS <small>(${pagadas.length})</small></h2>
       <button class="btn gris chico" data-toggle-pagadas="1">${multasPagadasAbiertas ? "Ocultar" : "Ver"}</button>
     </div>
     <div id="lista-multas-pagadas" class="${multasPagadasAbiertas ? "" : "oculto"}">
-      <div class="lista-tarjetas">${pagadas.length ? pagadas.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin multas pagadas.</p></div>'}</div>
+      ${paginaMultas("pagadas", pagadas, dir, "Sin multas pagadas.")}
     </div>
     <div class="encabezado-seccion">
       <h2 class="titulo-seccion">🚫 ELIMINADOS POR NO PAGAR MULTAS <small>(${expulsados.length})</small></h2>
       <button class="btn gris chico" data-toggle-expulsados="1">${multasExpulsadosAbiertas ? "Ocultar" : "Ver"}</button>
     </div>
     <div id="lista-expulsados" class="${multasExpulsadosAbiertas ? "" : "oculto"}">
-      <div class="lista-tarjetas">${expulsados.length ? expulsados.map((m) => tarjetaMulta(m, dir)).join("") : '<div class="tarjeta"><p class="vacio">Sin eliminados por no pagar multas.</p></div>'}</div>
+      ${paginaMultas("expulsados", expulsados, dir, "Sin eliminados por no pagar multas.")}
     </div>`;
 }
 
@@ -472,6 +508,8 @@ function tarjetaMulta(m, dir) {
 
 // pintarDonaciones() -> dibuja los totales y el listado de donaciones.
 let donacionesListaAbierta = true;
+const DONACIONES_POR_PAGINA = 5;
+let donacionesPagina = 1;
 
 function pintarDonaciones() {
   const dir = estado.rol === "directiva";
@@ -482,9 +520,20 @@ function pintarDonaciones() {
   $("lista-donaciones").classList.toggle("oculto", !donacionesListaAbierta);
   $("btn-toggle-donaciones").textContent = donacionesListaAbierta ? "Ocultar" : "Ver";
   const donaciones = estado.donaciones;
-  $("lista-donaciones").innerHTML = donaciones.length
-    ? donaciones.map((d) => tarjetaDonacion(d, dir)).join("")
+  const totalPaginas = Math.max(1, Math.ceil(donaciones.length / DONACIONES_POR_PAGINA));
+  donacionesPagina = Math.max(1, Math.min(donacionesPagina, totalPaginas));
+  const desde = (donacionesPagina - 1) * DONACIONES_POR_PAGINA;
+  const pagina = donaciones.slice(desde, desde + DONACIONES_POR_PAGINA);
+  const contenido = pagina.length
+    ? pagina.map((d) => tarjetaDonacion(d, dir)).join("")
     : '<div class="tarjeta"><p class="vacio">Sin donaciones registradas.</p></div>';
+  const controles = donaciones.length ? `
+    <div class="acciones paginacion">
+      <button class="btn claro chico" data-donaciones-prev="1" ${donacionesPagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${donacionesPagina} de ${totalPaginas}</span>
+      <button class="btn claro chico" data-donaciones-next="1" ${donacionesPagina >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
+    </div>` : "";
+  $("lista-donaciones").innerHTML = contenido + controles;
 }
 
 $("btn-toggle-donaciones").addEventListener("click", () => {
@@ -496,6 +545,27 @@ $("btn-toggle-donaciones").addEventListener("click", () => {
 // pintarContabilidad() -> totales de nómina, multas y donaciones, el total
 // general y el detalle de los registros que forman cada total.
 const ctAbiertos = { nomina: false, multas: false, donaciones: false };
+const CT_POR_PAGINA = 5;
+const ctPaginas = { nomina: 1, multas: 1, donaciones: 1 };
+
+// paginaContabilidad() -> arma las filas de una página (5 registros) y los
+// controles anterior/siguiente, igual que la paginación del historial.
+function paginaContabilidad(clave, detalle, fila, vacio) {
+  const totalPaginas = Math.max(1, Math.ceil(detalle.length / CT_POR_PAGINA));
+  ctPaginas[clave] = Math.max(1, Math.min(ctPaginas[clave], totalPaginas));
+  const desde = (ctPaginas[clave] - 1) * CT_POR_PAGINA;
+  const pagina = detalle.slice(desde, desde + CT_POR_PAGINA);
+  const contenido = pagina.length
+    ? pagina.map(fila).join("")
+    : `<p class="vacio">${vacio}</p>`;
+  const controles = detalle.length ? `
+    <div class="acciones paginacion">
+      <button class="btn claro chico" data-ct-prev="${clave}" ${ctPaginas[clave] <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${ctPaginas[clave]} de ${totalPaginas}</span>
+      <button class="btn claro chico" data-ct-next="${clave}" ${ctPaginas[clave] >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
+    </div>` : "";
+  return contenido + controles;
+}
 
 function pintarContabilidad() {
   const c = estado.contabilidad;
@@ -513,32 +583,35 @@ function pintarContabilidad() {
   $("ct-donaciones-origen").textContent =
     `${c.donaciones.cantidad} donación${c.donaciones.cantidad === 1 ? "" : "es"} registrada${c.donaciones.cantidad === 1 ? "" : "s"}`;
 
-  $("ct-detalle-nomina").innerHTML = c.nomina.detalle.length
-    ? c.nomina.detalle.map((p) => `
+  $("ct-detalle-nomina").innerHTML = paginaContabilidad(
+    "nomina", c.nomina.detalle,
+    (p) => `
       <div class="fila">
         <span class="nombre">${esc(p.fecha_es)}<small>${esc(p.cancha)}</small></span>
         <b class="ct-monto ct-nomina">${pesos(p.ganancia)}</b>
-      </div>`).join("")
-    : '<p class="vacio">Sin partidos con ganancia registrada.</p>';
+      </div>`,
+    "Sin partidos con ganancia registrada.");
 
-  $("ct-detalle-multas").innerHTML = c.multas.detalle.length
-    ? c.multas.detalle.map((m) => {
+  $("ct-detalle-multas").innerHTML = paginaContabilidad(
+    "multas", c.multas.detalle,
+    (m) => {
       const motivo = motivoCorto(m.motivo);
       return `
         <div class="fila">
           <span class="nombre">${esc(m.nombre)}<small>${esc(m.fecha_es)}${motivo ? ` · ${esc(motivo)}` : ""} · Multa de ${pesos(m.valor)}</small></span>
           <b class="ct-monto ct-multas">${pesos(m.abono)}</b>
         </div>`;
-    }).join("")
-    : '<p class="vacio">Sin abonos de multas registrados.</p>';
+    },
+    "Sin multas pagadas registradas.");
 
-  $("ct-detalle-donaciones").innerHTML = c.donaciones.detalle.length
-    ? c.donaciones.detalle.map((d) => `
+  $("ct-detalle-donaciones").innerHTML = paginaContabilidad(
+    "donaciones", c.donaciones.detalle,
+    (d) => `
       <div class="fila">
         <span class="nombre">${esc(d.nombre)}<small>${esc(d.fecha_es)}</small></span>
         <b class="ct-monto ct-donaciones">${pesos(d.valor)}</b>
-      </div>`).join("")
-    : '<p class="vacio">Sin donaciones registradas.</p>';
+      </div>`,
+    "Sin donaciones registradas.");
 
   for (const clave of ["nomina", "multas", "donaciones"]) {
     const boton = document.querySelector(`[data-toggle-ct="${clave}"]`);
@@ -553,6 +626,7 @@ document.querySelectorAll("[data-toggle-ct]").forEach((b) => {
   b.addEventListener("click", () => {
     const clave = b.dataset.toggleCt;
     ctAbiertos[clave] = !ctAbiertos[clave];
+    if (ctAbiertos[clave]) ctPaginas[clave] = 1;
     pintarContabilidad();
   });
 });
@@ -1016,6 +1090,30 @@ document.addEventListener("click", async (e) => {
       jugadoresPagina++;
       pintarJugadores();
       return;
+    } else if (d.ctPrev) {
+      ctPaginas[d.ctPrev] = Math.max(1, ctPaginas[d.ctPrev] - 1);
+      pintarContabilidad();
+      return;
+    } else if (d.ctNext) {
+      ctPaginas[d.ctNext]++;
+      pintarContabilidad();
+      return;
+    } else if (d.donacionesPrev) {
+      donacionesPagina = Math.max(1, donacionesPagina - 1);
+      pintarDonaciones();
+      return;
+    } else if (d.donacionesNext) {
+      donacionesPagina++;
+      pintarDonaciones();
+      return;
+    } else if (d.canchasPrev) {
+      canchasPagina = Math.max(1, canchasPagina - 1);
+      pintarCanchasPestana();
+      return;
+    } else if (d.canchasNext) {
+      canchasPagina++;
+      pintarCanchasPestana();
+      return;
     } else if (d.verPartido) {
       partidoEnVista = d.verPartido;
       guardarVistaSeleccionada();
@@ -1044,6 +1142,14 @@ document.addEventListener("click", async (e) => {
       return;
     } else if (d.pagar) {
       await api(`/api/multas/${d.pagar}/pagar`, { method: "POST" });
+    } else if (d.multasPrev) {
+      multasPaginas[d.multasPrev] = Math.max(1, multasPaginas[d.multasPrev] - 1);
+      pintarMultas();
+      return;
+    } else if (d.multasNext) {
+      multasPaginas[d.multasNext]++;
+      pintarMultas();
+      return;
     } else if (d.toggleExpulsados) {
       multasExpulsadosAbiertas = !multasExpulsadosAbiertas;
       $("lista-expulsados").classList.toggle("oculto", !multasExpulsadosAbiertas);

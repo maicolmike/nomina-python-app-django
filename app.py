@@ -774,7 +774,7 @@ def contabilidad():
     for f in DB.execute(
         "SELECT id, fecha, cancha, ganancia FROM partidos"
         " WHERE estado != 'cancelada' AND ganancia > 0"
-        " ORDER BY fecha DESC, id DESC"
+        " ORDER BY fecha ASC, id ASC"
     ):
         d = dict(f)
         d["fecha_es"] = fecha_es(d["fecha"])
@@ -783,12 +783,13 @@ def contabilidad():
     for f in DB.execute(
         "SELECT m.id, m.fecha, m.valor, m.abono, m.estado, m.motivo, p.nombre"
         " FROM multas m JOIN participantes p ON p.id = m.participante_id"
-        " WHERE m.estado = 'pagada' ORDER BY m.fecha DESC, m.id DESC"
+        " WHERE m.estado = 'pagada' ORDER BY m.fecha ASC, m.id ASC"
     ):
         d = dict(f)
         d["fecha_es"] = fecha_es(d["fecha"])
         multas.append(d)
-    donaciones = donaciones_lista()
+    donaciones = sorted(
+        donaciones_lista(), key=lambda d: (d["fecha"], d["nombre"].lower(), d["id"]))
     total_nomina = sum(p["ganancia"] for p in nomina)
     total_multas = sum(m["abono"] for m in multas)
     total_donaciones = sum(d["valor"] for d in donaciones)
