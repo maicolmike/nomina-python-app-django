@@ -93,9 +93,6 @@
       <div class="tarjeta solo-directiva" style="padding:10px;display:flex;align-items:center;">
         <button id="btn-cambiar-cupos" class="btn morado">✏️ Modificar cupos</button>
       </div>
-      <div class="tarjeta solo-directiva" style="padding:10px;display:flex;align-items:center;">
-        <button id="btn-registrar-jugador-nomina" class="btn warning">➕ Registrar jugador</button>
-      </div>
     </div>
 
     <div id="card-cupos" class="tarjeta solo-directiva oculto" style="display: none;">
@@ -114,7 +111,7 @@
       <div class="rejilla">
         <label class="ancho">Nombre y apellido <input id="j-nombre-nomina"></label>
         <label>Género
-          <select id="j-genero-nomina"><option value="F">🌹 Femenino</option><option value="M">⚽ Masculino</option></select>
+          <select id="j-genero-nomina"><option value="">— Elegir género —</option><option value="F">🌹 Femenino</option><option value="M">⚽ Masculino</option></select>
         </label>
       </div>
       <div class="acciones ancho">
@@ -124,7 +121,9 @@
     </div>
 
     <div id="card-anotar" class="tarjeta solo-directiva">
-      <h3 class="titulo-tarjeta">➕ ANOTAR «VOY»</h3>
+      <h3 class="titulo-tarjeta">➕ ANOTAR «VOY»
+        <span><button id="btn-registrar-jugador-nomina" class="btn warning chico">➕ Registrar jugador</button></span>
+      </h3>
       <div class="autocompletar">
         <input id="buscar" autocomplete="off" placeholder="voy + nombre y apellido">
         <div id="sugerencias" class="sugerencias oculto"></div>
