@@ -817,11 +817,34 @@ def jugadores_lista():
         " FROM nomina n JOIN partidos p ON p.id = n.partido_id"
         " WHERE n.lista = 'nomina' AND p.estado = 'guardado'"
         " GROUP BY n.participante_id"))
+    jugadores = [dict(f) for f in DB.execute(
+        "SELECT * FROM participantes ORDER BY nombre COLLATE NOCASE")]
+    # Cuántos invitad@s ha llevado cada jugador: se cuentan las nóminas donde
+    # figura como "invitad@ por" (lo que se muestra entre paréntesis). La
+    # comparación ignora tildes y mayúsculas, y también acepta un nombre corto
+    # ("mary") cuando solo una persona de la base empieza así.
+    claves = {}
+    for r in DB.execute(
+        "SELECT invitado_por, COUNT(*) n FROM nomina"
+        " WHERE TRIM(COALESCE(invitado_por, '')) != '' GROUP BY invitado_por"
+    ):
+        clave = normalizar(r["invitado_por"])
+        claves[clave] = claves.get(clave, 0) + r["n"]
+    invitados = {}
+    for clave, n in claves.items():
+        candidatos = [j for j in jugadores if normalizar(j["nombre"]) == clave]
+        if not candidatos:
+            candidatos = [
+                j for j in jugadores
+                if normalizar(j["nombre"]).startswith(clave + " ")
+                or clave.startswith(normalizar(j["nombre"]) + " ")]
+        if len(candidatos) == 1:
+            invitados[candidatos[0]["id"]] = invitados.get(candidatos[0]["id"], 0) + n
     salida = []
-    for f in DB.execute("SELECT * FROM participantes ORDER BY nombre COLLATE NOCASE"):
-        d = dict(f)
+    for d in jugadores:
         d["deuda"] = max(0, deudas.get(d["id"], 0))
         d["partidos"] = partidos_jugador.get(d["id"], 0)
+        d["invitados"] = invitados.get(d["id"], 0)
         salida.append(d)
     return salida
 

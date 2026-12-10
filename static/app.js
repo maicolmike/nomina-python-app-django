@@ -671,6 +671,7 @@ function pintarJugadores() {
   $("lista-jugadores").innerHTML = (estado.jugadores.length
       ? '<div class="encabezado-fila"><span class="nombre">Nombre y apellido</span>'
         + '<span class="partidos" title="Partidos jugados en el historial">N° partidos</span>'
+        + '<span class="invitados" title="Invitad@s que ha llevado en todas las nóminas">Invitados</span>'
         + (dir ? '<span class="acciones">Acciones</span>' : "") + '</div>'
       : "")
     + pagina.map((j) => {
@@ -686,6 +687,7 @@ function pintarJugadores() {
         ${estado ? `<span class="estado">${estado}</span>` : ""}
       </span>
       <span class="partidos" title="Partidos jugados en el historial">${j.partidos || 0}</span>
+      <span class="invitados" title="Invitad@s que ha llevado en todas las nóminas">${j.invitados || 0}</span>
       ${dir ? `
       <span class="acciones">
         <button class="icono" data-editar-jugador="${j.id}" title="Editar nombre">✏️</button>

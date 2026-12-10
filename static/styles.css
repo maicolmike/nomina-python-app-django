@@ -313,6 +313,17 @@ textarea { font-size: .85rem; }
   border-radius: 999px;
   padding: 2px 0;
 }
+.fila .invitados {
+  flex-shrink: 0;
+  width: 54px;
+  text-align: center;
+  background: rgba(25, 135, 84, .12);
+  color: var(--verde);
+  font-weight: 700;
+  font-size: .85rem;
+  border-radius: 999px;
+  padding: 2px 0;
+}
 .encabezado-fila {
   display: flex;
   align-items: center;
@@ -327,15 +338,24 @@ textarea { font-size: .85rem; }
 }
 .encabezado-fila .nombre { flex: 1; }
 .encabezado-fila .partidos { width: 54px; text-align: center; flex-shrink: 0; }
+.encabezado-fila .invitados { width: 54px; text-align: center; flex-shrink: 0; }
 
 /* Lista de jugadores en forma de tabla:
-   Nombre y apellido | Estado | N° partidos | Acciones. */
+   Nombre y apellido | Estado | N° partidos | Invitados | Acciones. */
 #lista-jugadores .encabezado-fila,
 #lista-jugadores .fila {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px 132px;
+  grid-template-columns: minmax(0, 1fr) 54px 54px 132px;
   gap: 10px;
   align-items: center;
+}
+/* En celular se achican las columnas de números y acciones para que el
+   nombre siga teniendo espacio. */
+@media (max-width: 560px) {
+  #lista-jugadores .encabezado-fila,
+  #lista-jugadores .fila { grid-template-columns: minmax(0, 1fr) 46px 52px 112px; gap: 6px; }
+  #lista-jugadores .fila .acciones,
+  #lista-jugadores .encabezado-fila .acciones { padding-left: 0; }
 }
 #lista-jugadores .fila .nombre {
   display: flex;
