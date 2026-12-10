@@ -661,33 +661,79 @@ function tarjetaDonacion(d, dir) {
 // Se muestra de 10 en 10, con paginación como el historial de partidos.
 const JUGADORES_POR_PAGINA = 10;
 let jugadoresPagina = 1;
+let filtroJugadores = "";
+
+// jugadoresVisibles() -> aplica el filtro elegido en el select: los que llevan
+// 3+ meses sin jugar ni invitar, o los que no tienen ningún registro.
+function jugadoresVisibles() {
+  if (filtroJugadores === "inactivos") {
+    return estado.jugadores.filter((j) => j.inactivo);
+  }
+  if (filtroJugadores === "sin-registro") {
+    return estado.jugadores.filter((j) => j.sin_actividad);
+  }
+  return estado.jugadores;
+}
+
+// tiempoSinActividad(j) -> texto corto de la columna Inactividad ("hace 24 d",
+// "hace 4 m"). Los días los calcula el servidor desde la última actividad.
+function tiempoSinActividad(j) {
+  const dias = j.dias_sin_actividad;
+  if (dias === null || dias === undefined) return "—";
+  if (dias === 0) return "hoy";
+  if (dias < 90) return `hace ${dias} d`;
+  const meses = Math.floor(dias / 30);
+  return meses < 12 ? `hace ${meses} m` : `hace ${Math.floor(dias / 365)} a`;
+}
+
+function fechaCorta(iso) {
+  if (!iso) return "";
+  const [anio, mes, dia] = iso.split("-");
+  return `${dia}/${mes}/${anio}`;
+}
+
 function pintarJugadores() {
   const dir = estado.rol === "directiva";
-  $("c-jugadores").textContent = `(${estado.jugadores.length})`;
-  const totalPaginas = Math.max(1, Math.ceil(estado.jugadores.length / JUGADORES_POR_PAGINA));
+  const visibles = jugadoresVisibles();
+  $("c-jugadores").textContent = filtroJugadores
+    ? `(${visibles.length} de ${estado.jugadores.length})`
+    : `(${estado.jugadores.length})`;
+  const totalPaginas = Math.max(1, Math.ceil(visibles.length / JUGADORES_POR_PAGINA));
   jugadoresPagina = Math.max(1, Math.min(jugadoresPagina, totalPaginas));
   const desde = (jugadoresPagina - 1) * JUGADORES_POR_PAGINA;
-  const pagina = estado.jugadores.slice(desde, desde + JUGADORES_POR_PAGINA);
-  $("lista-jugadores").innerHTML = (estado.jugadores.length
+  const pagina = visibles.slice(desde, desde + JUGADORES_POR_PAGINA);
+  $("lista-jugadores").innerHTML = (visibles.length
       ? '<div class="encabezado-fila"><span class="nombre">Nombre y apellido</span>'
+        + '<span class="datos-jugador">'
         + '<span class="partidos" title="Partidos jugados en el historial">N° partidos</span>'
         + '<span class="invitados" title="Invitad@s que ha llevado en todas las nóminas">Invitados</span>'
+        + '<span class="inactividad" title="Días desde que jugó o envió un invitad@ por última vez">Inactividad</span>'
+        + '</span>'
         + (dir ? '<span class="acciones">Acciones</span>' : "") + '</div>'
-      : "")
+      : `<p class="vacio">${estado.jugadores.length
+          ? "Ningún jugador coincide con el filtro."
+          : "Sin jugadores registrados."}</p>`)
     + pagina.map((j) => {
-      const estado =
+      const etiquetas =
           (j.activo ? "" : '<span class="etq gris">inactivo</span>')
         + (j.expulsado ? '<span class="etq roja">expulsado</span>' : "")
         + (j.miembro ? "" : '<span class="etq gris">invitad@</span>')
         + (j.deuda ? `<span class="etq naranja">debe ${pesos(j.deuda)}</span>` : "");
+      const ultima = j.ultima_actividad
+        ? `Última actividad: ${fechaCorta(j.ultima_actividad)}`
+        : "Nunca jugó ni envió invitad@s; se cuenta desde la primera nómina"
+          + (estado.inicio_nominas ? ` (${fechaCorta(estado.inicio_nominas)})` : "");
       return `
     <div class="fila" data-jugador="${j.id}">
       <span class="nombre">
         <span>${emoji(j.genero)} ${esc(j.nombre)}</span>
-        ${estado ? `<span class="estado">${estado}</span>` : ""}
+        ${etiquetas ? `<span class="estado">${etiquetas}</span>` : ""}
       </span>
-      <span class="partidos" title="Partidos jugados en el historial">${j.partidos || 0}</span>
-      <span class="invitados" title="Invitad@s que ha llevado en todas las nóminas">${j.invitados || 0}</span>
+      <span class="datos-jugador">
+        <span class="partidos" title="Partidos jugados en el historial">${j.partidos || 0}</span>
+        <span class="invitados" title="Invitad@s que ha llevado en todas las nóminas">${j.invitados || 0}</span>
+        <span class="inactividad ${j.inactivo ? "alerta" : ""}" title="${ultima}">${tiempoSinActividad(j)}</span>
+      </span>
       ${dir ? `
       <span class="acciones">
         <button class="icono" data-editar-jugador="${j.id}" title="Editar nombre">✏️</button>
@@ -699,13 +745,20 @@ function pintarJugadores() {
       </span>` : ""}
       </div>`;
     }).join("")
-    + (estado.jugadores.length > JUGADORES_POR_PAGINA ? `
+    + (visibles.length > JUGADORES_POR_PAGINA ? `
     <div class="acciones paginacion">
       <button class="btn claro chico" data-jug-prev="1" ${jugadoresPagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
       <span>Página ${jugadoresPagina} de ${totalPaginas}</span>
       <button class="btn claro chico" data-jug-next="1" ${jugadoresPagina >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
     </div>` : "");
 }
+
+// Al cambiar el filtro se vuelve a la primera página de la lista.
+$("j-filtro").addEventListener("change", () => {
+  filtroJugadores = $("j-filtro").value;
+  jugadoresPagina = 1;
+  pintarJugadores();
+});
 
 // ------------------------------------------------------- buscar jugador
 // Input autocompletable bajo "JUGADORES DEL GRUPO": sugiere jugadores de la
@@ -743,7 +796,15 @@ function pintarSugerenciasBuscarJugador() {
 function elegirJugadorBuscar(s) {
   $("j-buscar").value = s.nombre;
   $("j-buscar-sugerencias").classList.add("oculto");
-  const idx = estado.jugadores.findIndex((j) => String(j.id) === String(s.id));
+  let visibles = jugadoresVisibles();
+  let idx = visibles.findIndex((j) => String(j.id) === String(s.id));
+  // Si el filtro lo estaba ocultando, se quita para poder encontrarlo.
+  if (idx < 0 && filtroJugadores) {
+    filtroJugadores = "";
+    $("j-filtro").value = "";
+    visibles = estado.jugadores;
+    idx = visibles.findIndex((j) => String(j.id) === String(s.id));
+  }
   if (idx >= 0) {
     jugadoresPagina = Math.floor(idx / JUGADORES_POR_PAGINA) + 1;
     pintarJugadores();

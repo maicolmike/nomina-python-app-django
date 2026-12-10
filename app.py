@@ -36,6 +36,10 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 DB_PATH = os.environ.get("NOMINA_DB", os.path.join(BASE_DIR, "nomina.db"))
 PORT = int(os.environ.get("NOMINA_PORT", "8000"))
 
+# DIAS_INACTIVIDAD -> después de cuántos días sin jugar ni enviar invitad@s se
+# marca al jugador como inactivo (3 meses ≈ 90 días) en la pestaña Jugadores.
+DIAS_INACTIVIDAD = 90
+
 # Así se maneja la base para que varias personas puedan trabajar a la vez (hasta ~5):
 #   - Cada petición abre su PROPIA conexión SQLite y la cierra al terminar; así los
 #     hilos/procesos ya no comparten una misma conexión (esa era la causa de conflictos).
@@ -803,6 +807,16 @@ def contabilidad():
     }
 
 
+# fecha_primera_nomina() -> fecha del partido más antiguo registrado. Es el
+# punto de partida para medir la inactividad de quienes nunca jugaron ni
+# enviaron invitad@s.
+def fecha_primera_nomina():
+    fila = DB.execute(
+        "SELECT MIN(fecha) AS fecha FROM partidos WHERE estado != 'cancelada'"
+    ).fetchone()
+    return fila["fecha"] if fila else None
+
+
 # jugadores_lista() -> todos los jugadores con su deuda pendiente total.
 def jugadores_lista():
     deudas = {
@@ -819,32 +833,67 @@ def jugadores_lista():
         " GROUP BY n.participante_id"))
     jugadores = [dict(f) for f in DB.execute(
         "SELECT * FROM participantes ORDER BY nombre COLLATE NOCASE")]
-    # Cuántos invitad@s ha llevado cada jugador: se cuentan las nóminas donde
-    # figura como "invitad@ por" (lo que se muestra entre paréntesis). La
-    # comparación ignora tildes y mayúsculas, y también acepta un nombre corto
-    # ("mary") cuando solo una persona de la base empieza así.
-    claves = {}
-    for r in DB.execute(
-        "SELECT invitado_por, COUNT(*) n FROM nomina"
-        " WHERE TRIM(COALESCE(invitado_por, '')) != '' GROUP BY invitado_por"
-    ):
-        clave = normalizar(r["invitado_por"])
-        claves[clave] = claves.get(clave, 0) + r["n"]
+
+    # Invitador -> jugador: el nombre que se escribe en "invitad@ por" (lo que
+    # aparece entre paréntesis) se compara sin tildes ni mayúsculas. También
+    # vale un nombre corto ("mary") cuando solo una persona empieza así.
+    def buscador_por_nombre(clave):
+        if not clave:
+            return None
+        exactos = [j["id"] for j in jugadores if normalizar(j["nombre"]) == clave]
+        if exactos:
+            return exactos[0] if len(exactos) == 1 else None
+        candidatos = [
+            j["id"] for j in jugadores
+            if normalizar(j["nombre"]).startswith(clave + " ")
+            or clave.startswith(normalizar(j["nombre"]) + " ")]
+        return candidatos[0] if len(candidatos) == 1 else None
+
+    # Invitad@s que ha llevado cada jugador, y su última actividad (el día más
+    # reciente en que jugó o envió a alguien). Solo cuentan los partidos que no
+    # estén cancelados; para "jugar" se toma la lista de nómina (no la espera).
     invitados = {}
-    for clave, n in claves.items():
-        candidatos = [j for j in jugadores if normalizar(j["nombre"]) == clave]
-        if not candidatos:
-            candidatos = [
-                j for j in jugadores
-                if normalizar(j["nombre"]).startswith(clave + " ")
-                or clave.startswith(normalizar(j["nombre"]) + " ")]
-        if len(candidatos) == 1:
-            invitados[candidatos[0]["id"]] = invitados.get(candidatos[0]["id"], 0) + n
+    ultima = {}
+    for r in DB.execute(
+        "SELECT n.participante_id, n.lista, n.invitado_por, p.fecha"
+        " FROM nomina n JOIN partidos p ON p.id = n.partido_id"
+        " WHERE p.estado != 'cancelada'"
+    ):
+        fecha = r["fecha"] or ""
+        if r["participante_id"] and r["lista"] == "nomina" and fecha:
+            if fecha > ultima.get(r["participante_id"], ""):
+                ultima[r["participante_id"]] = fecha
+        if (r["invitado_por"] or "").strip():
+            pid = buscador_por_nombre(normalizar(r["invitado_por"]))
+            if pid:
+                invitados[pid] = invitados.get(pid, 0) + 1
+                if fecha > ultima.get(pid, ""):
+                    ultima[pid] = fecha
+
+    hoy = date.today()
+    inicio = fecha_primera_nomina()
     salida = []
     for d in jugadores:
         d["deuda"] = max(0, deudas.get(d["id"], 0))
         d["partidos"] = partidos_jugador.get(d["id"], 0)
         d["invitados"] = invitados.get(d["id"], 0)
+        fecha = ultima.get(d["id"])
+        d["ultima_actividad"] = fecha
+        # Quien nunca jugó ni envió invitad@s se mide desde la primera nómina;
+        # el resto, desde su última participación.
+        d["sin_actividad"] = not fecha
+        if not fecha:
+            fecha = inicio
+        if fecha:
+            try:
+                dias = (hoy - date.fromisoformat(fecha)).days
+            except ValueError:
+                dias = None
+            d["dias_sin_actividad"] = max(0, dias) if dias is not None else None
+            d["inactivo"] = dias is not None and dias >= DIAS_INACTIVIDAD
+        else:
+            d["dias_sin_actividad"] = None
+            d["inactivo"] = False
         salida.append(d)
     return salida
 
@@ -1165,6 +1214,7 @@ def estado_completo(rol, partido_id=None):
         },
         "contabilidad": contabilidad(),
         "jugadores": jugadores_lista(),
+        "inicio_nominas": fecha_primera_nomina(),
         "partidos": partidos_lista(),
         "resumen_partidos": resumen_partidos,
         "canchas": canchas_lista("", 200),
