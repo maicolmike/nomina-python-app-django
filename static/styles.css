@@ -262,9 +262,6 @@ textarea { font-size: .85rem; }
    derecha, cada uno con la mitad del ancho de la tarjeta. */
 .acciones-multas { display: flex; gap: 8px; }
 .acciones-multas .btn { flex: 1; }
-@media (max-width: 480px) {
-  .acciones-multas { flex-direction: column; }
-}
 
 .barra-progreso { height: 5px; background: var(--borde); border-radius: 999px; overflow: hidden; }
 .barra-progreso i { display: block; height: 100%; background: var(--morado-claro); width: 0; }
