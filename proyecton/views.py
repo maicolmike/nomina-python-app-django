@@ -258,6 +258,8 @@ def api_item(request, recurso, ident, accion=None):
     if recurso == "nomina":
         if request.method == "DELETE":
             return _responder(servidor.quitar(id_))
+        if accion == "reemplazar":
+            return _responder(servidor.reemplazar(id_, datos))
         if accion == "mover":
             if datos.get("lista") not in ("nomina", "espera"):
                 raise servidor.ErrorApp("Lista inválida")

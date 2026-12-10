@@ -141,6 +141,7 @@ function pintar() {
   // El formulario de jugador solo aparece al pulsar "Registrar jugador".
   $("card-registrar-jugador").classList.add("oculto");
   $("modal-multa-nomina").classList.add("oculto");
+  $("modal-reemplazo").classList.add("oculto");
   $("btn-login").classList.toggle("oculto", dir || !estado.requiere_pin);
   $("btn-logout").classList.toggle("oculto", !dir || !estado.requiere_pin);
 
@@ -233,6 +234,7 @@ function filaJugador(i, n, dir, destino) {
     ${dir ? `<button class="btn gris chico" data-mover="${i.id}" data-lista="${destino}">${
       destino === "espera" ? "→ espera" : "→ nómina"}</button>
       ${i.pid ? `<button class="icono" data-multa-jugador="${i.pid}" data-multa-nombre="${esc(i.nombre)}" title="Registrar multa">💸</button>` : ""}
+      <button class="icono" data-reemplazar="${i.id}" data-reemplazar-nombre="${esc(i.nombre)}" title="Reemplazar">🔄</button>
       <button class="icono" data-quitar="${i.id}" title="Quitar">🗑</button>` : ""}
   </div>`;
 }
@@ -875,6 +877,8 @@ document.addEventListener("click", (e) => {
     $("invitado-sugerencias").classList.add("oculto");
     $("m-jugador-sugerencias").classList.add("oculto");
     $("dn-nombre-sugerencias").classList.add("oculto");
+    $("rr-sugerencias").classList.add("oculto");
+    $("rr-invita-sugerencias").classList.add("oculto");
   }
 });
 
@@ -1042,6 +1046,9 @@ document.addEventListener("click", async (e) => {
   try {
     if (d.multaJugador) {
       abrirMultaNomina(d.multaJugador, d.multaNombre);
+      return;
+    } else if (d.reemplazar) {
+      abrirReemplazo(d.reemplazar, d.reemplazarNombre);
       return;
     } else if (d.quitar) {
       const r = await api(`/api/nomina/${d.quitar}`, { method: "DELETE" });
@@ -1648,6 +1655,214 @@ $("mn-guardar").addEventListener("click", async () => {
     alert(err.message);
   }
 });
+
+// --------------------------------------------------- reemplazar en la nómina
+// Reemplaza a una persona anotada (nómina o espera) por otra sin mover el
+// puesto ni disparar la regla 3 (la lista de espera no se toca).
+let reemplazoId = null;
+let reemplazoSugerencias = [];
+let reemplazoActivo = -1;
+let reemplazoSeleccionado = null;
+let reemplazoTemporizador = null;
+let rrInvitaSugerencias = [];
+let rrInvitaActivo = -1;
+let rrInvitaTemporizador = null;
+
+function abrirReemplazo(id, nombre) {
+  reemplazoId = id;
+  reemplazoSugerencias = [];
+  reemplazoActivo = -1;
+  reemplazoSeleccionado = null;
+  $("rr-actual").textContent = nombre || "—";
+  $("rr-buscar").value = "";
+  $("rr-genero").value = "";
+  $("rr-quien").value = "";
+  $("rr-invita").value = "";
+  $("rr-campo-invita").classList.add("oculto");
+  $("rr-sugerencias").classList.add("oculto");
+  $("rr-invita-sugerencias").classList.add("oculto");
+  rrInvitaSugerencias = [];
+  rrInvitaActivo = -1;
+  $("rr-error").classList.add("oculto");
+  $("modal-reemplazo").classList.remove("oculto");
+  $("rr-buscar").focus();
+}
+
+function cerrarReemplazo() {
+  $("modal-reemplazo").classList.add("oculto");
+  reemplazoId = null;
+  reemplazoSugerencias = [];
+  reemplazoActivo = -1;
+  reemplazoSeleccionado = null;
+  $("rr-sugerencias").classList.add("oculto");
+  $("rr-invita-sugerencias").classList.add("oculto");
+  rrInvitaSugerencias = [];
+  rrInvitaActivo = -1;
+}
+
+async function buscarReemplazo() {
+  const q = $("rr-buscar").value.trim();
+  if (!q) {
+    reemplazoSugerencias = [];
+    pintarSugerenciasReemplazo();
+    return;
+  }
+  try {
+    const { resultados } = await api("/api/participantes?q=" + encodeURIComponent(q)
+      + (partidoEnVista ? `&partido_id=${partidoEnVista}` : ""));
+    reemplazoSugerencias = resultados.filter((s) => !s.anotado);
+  } catch {
+    reemplazoSugerencias = [];
+  }
+  reemplazoActivo = -1;
+  pintarSugerenciasReemplazo();
+}
+
+function pintarSugerenciasReemplazo() {
+  const caja = $("rr-sugerencias");
+  if (!reemplazoSugerencias.length) { caja.classList.add("oculto"); return; }
+  caja.innerHTML = reemplazoSugerencias.map((s, n) => `
+    <div data-n="${n}" class="${n === reemplazoActivo ? "activa" : ""}">
+      <span>${emoji(s.genero)} ${esc(s.nombre)}</span>
+      <span class="meta">${s.miembro ? "grupo" : "invitad@"}${s.expulsado ? " · expulsad@" : ""}${
+        s.deuda ? ` · debe ${pesos(s.deuda)}` : ""}</span>
+    </div>`).join("");
+  caja.classList.remove("oculto");
+}
+
+function elegirReemplazo(s) {
+  reemplazoSeleccionado = s;
+  $("rr-buscar").value = s.nombre;
+  $("rr-genero").value = s.genero;
+  $("rr-sugerencias").classList.add("oculto");
+  $("rr-buscar").focus();
+}
+
+// Autocompletado de «Invitad@ por» dentro del modal de reemplazo: igual que el
+// que usa el formulario «voy», muestra los jugadores del grupo al escribir.
+function buscarInvitadoReemplazo() {
+  const q = normalizar($("rr-invita").value);
+  const lista = estado.jugadores.filter((j) => j.activo);
+  if (!q) {
+    rrInvitaSugerencias = lista.slice(0, 10);
+  } else {
+    const empieza = lista.filter((j) => normalizar(j.nombre).startsWith(q));
+    const contiene = lista.filter((j) =>
+      normalizar(j.nombre).includes(q) && !empieza.includes(j));
+    rrInvitaSugerencias = empieza.concat(contiene).slice(0, 10);
+  }
+  rrInvitaActivo = -1;
+  pintarSugerenciasInvitaReemplazo();
+}
+
+function pintarSugerenciasInvitaReemplazo() {
+  const caja = $("rr-invita-sugerencias");
+  if (!rrInvitaSugerencias.length) { caja.classList.add("oculto"); return; }
+  caja.innerHTML = rrInvitaSugerencias.map((s, n) => `
+    <div data-n="${n}" class="${n === rrInvitaActivo ? "activa" : ""}">
+      <span>${emoji(s.genero)} ${esc(s.nombre)}</span>
+      <span class="meta">${s.miembro ? "grupo" : "invitad@"}</span>
+    </div>`).join("");
+  caja.classList.remove("oculto");
+}
+
+function elegirInvitaReemplazo(s) {
+  $("rr-invita").value = s.nombre;
+  $("rr-invita-sugerencias").classList.add("oculto");
+}
+
+$("rr-invita").addEventListener("input", () => {
+  clearTimeout(rrInvitaTemporizador);
+  rrInvitaTemporizador = setTimeout(buscarInvitadoReemplazo, 140);
+});
+$("rr-invita").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    rrInvitaActivo = Math.max(0, Math.min(rrInvitaSugerencias.length - 1,
+      rrInvitaActivo + (e.key === "ArrowDown" ? 1 : -1)));
+    pintarSugerenciasInvitaReemplazo();
+  } else if (e.key === "Enter") {
+    if (rrInvitaActivo >= 0 && rrInvitaSugerencias[rrInvitaActivo]) {
+      e.preventDefault();
+      elegirInvitaReemplazo(rrInvitaSugerencias[rrInvitaActivo]);
+    }
+  } else if (e.key === "Escape") {
+    $("rr-invita-sugerencias").classList.add("oculto");
+  }
+});
+$("rr-invita-sugerencias").addEventListener("click", (e) => {
+  const div = e.target.closest("div[data-n]");
+  if (div) elegirInvitaReemplazo(rrInvitaSugerencias[Number(div.dataset.n)]);
+});
+
+async function guardarReemplazo(forzar = false) {
+  const bruto = $("rr-buscar").value.trim();
+  const error = (texto) => {
+    $("rr-error").textContent = texto;
+    $("rr-error").classList.remove("oculto");
+  };
+  $("rr-error").classList.add("oculto");
+  if (!bruto) { error("Escribe el nombre de quien va a reemplazar."); $("rr-buscar").focus(); return; }
+  const cuerpo = {
+    participante_id: reemplazoSeleccionado ? reemplazoSeleccionado.id : null,
+    nombre: reemplazoSeleccionado ? null : bruto,
+    genero: $("rr-genero").value,
+    miembro: $("rr-quien").value !== "invitado",
+    invitado_por: $("rr-quien").value === "invitado" ? $("rr-invita").value.trim() : "",
+    forzar,
+  };
+  if (!reemplazoSeleccionado && !cuerpo.genero) {
+    error("Selecciona el género de la persona nueva.");
+    $("rr-genero").focus();
+    return;
+  }
+  try {
+    const r = await api(`/api/nomina/${reemplazoId}/reemplazar`, { method: "POST", body: cuerpo });
+    cerrarReemplazo();
+    aviso(r.mensaje);
+    await cargar(partidoEnVista);
+  } catch (err) {
+    if (/cupo|expulsad|inactiv|corte de invitados/i.test(err.message)
+        && confirm(err.message + "\n\n¿Reemplazar igual (decisión de la directiva)?")) {
+      await guardarReemplazo(true);
+      return;
+    }
+    error(err.message);
+  }
+}
+
+$("rr-buscar").addEventListener("input", () => {
+  reemplazoSeleccionado = null;
+  $("rr-genero").value = "";
+  clearTimeout(reemplazoTemporizador);
+  reemplazoTemporizador = setTimeout(buscarReemplazo, 140);
+});
+$("rr-buscar").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    reemplazoActivo = Math.max(0, Math.min(reemplazoSugerencias.length - 1,
+      reemplazoActivo + (e.key === "ArrowDown" ? 1 : -1)));
+    pintarSugerenciasReemplazo();
+  } else if (e.key === "Enter") {
+    if (reemplazoActivo >= 0 && reemplazoSugerencias[reemplazoActivo]) {
+      e.preventDefault();
+      elegirReemplazo(reemplazoSugerencias[reemplazoActivo]);
+    } else {
+      guardarReemplazo();
+    }
+  } else if (e.key === "Escape") {
+    $("rr-sugerencias").classList.add("oculto");
+  }
+});
+$("rr-sugerencias").addEventListener("click", (e) => {
+  const div = e.target.closest("div[data-n]");
+  if (div) elegirReemplazo(reemplazoSugerencias[Number(div.dataset.n)]);
+});
+$("rr-quien").addEventListener("change", () => {
+  $("rr-campo-invita").classList.toggle("oculto", $("rr-quien").value !== "invitado");
+});
+$("rr-guardar").addEventListener("click", () => guardarReemplazo());
+$("rr-cancelar").addEventListener("click", cerrarReemplazo);
 
 // ---------------------------------------------------------- editar multas
 let editandoMultaId = null;  // id de la multa que se está editando (null = nueva)

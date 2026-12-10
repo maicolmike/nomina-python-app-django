@@ -560,6 +560,48 @@
   </div>
 </div>
 
+<!-- Ventana modal para cambiar a alguien de la nómina por otra persona.
+     El jugador que sale queda fijo: se toma de la fila donde se pulsó 🔄. -->
+<div id="modal-reemplazo" class="modal oculto">
+  <div class="modal-caja modal-reemplazo">
+    <h3>🔄 Reemplazar jugador@</h3>
+    <p class="detalle">Sale: <b id="rr-actual">—</b></p>
+    <label class="ancho">Entra
+      <div class="autocompletar">
+        <input id="rr-buscar" autocomplete="off" placeholder="Nombre y apellido del nuevo jugador@">
+        <div id="rr-sugerencias" class="sugerencias oculto"></div>
+      </div>
+    </label>
+    <div class="rejilla">
+      <label>Género
+        <select id="rr-genero">
+          <option value="">— Elegir género —</option>
+          <option value="F">🌹 Femenino</option>
+          <option value="M">⚽ Masculino</option>
+        </select>
+      </label>
+      <label>Quién es
+        <select id="rr-quien">
+          <option value="">Miembro del grupo</option>
+          <option value="invitado">Invitad@ (persona nueva)</option>
+        </select>
+      </label>
+      <label id="rr-campo-invita" class="ancho oculto">Invitad@ por
+        <div class="autocompletar">
+          <input id="rr-invita" autocomplete="off" placeholder="Nombre de quien lo anota">
+          <div id="rr-invita-sugerencias" class="sugerencias oculto"></div>
+        </div>
+      </label>
+    </div>
+    <p id="rr-error" class="error oculto"></p>
+    <p class="hint">Si el nombre ya está en la base se usa su ficha; si no, queda como invitad@ con el nombre y género que escribas.</p>
+    <div class="acciones">
+      <button id="rr-guardar" class="btn morado">Reemplazar</button>
+      <button id="rr-cancelar" class="btn rojo">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Ventana modal para registrar una multa desde la nómina del partido.
      El jugador queda fijo: se toma de la fila donde se pulsó 💸. -->
 <div id="modal-multa-nomina" class="modal oculto">

@@ -1402,6 +1402,104 @@ def quitar(nid):
     return {"ok": True, "mensaje": mensaje}
 
 
+# reemplazar(nid, datos) -> cambia a una persona anotada por otra en el mismo
+# puesto de la lista (no dispara la regla 3 ni cambia el orden). La persona
+# nueva puede ser un jugador con ficha (participante_id o un nombre que ya está
+# en la base) o alguien nuevo, que queda como invitad@ sin ficha.
+def reemplazar(nid, datos):
+    fila = DB.execute(
+        "SELECT n.*, p.genero, p.nombre FROM nomina n"
+        " LEFT JOIN participantes p ON p.id = n.participante_id WHERE n.id = ?", (nid,)
+    ).fetchone()
+    if not fila:
+        raise ErrorApp("Registro no encontrado", 404)
+    if fila["partido_id"]:
+        est = DB.execute("SELECT estado FROM partidos WHERE id = ?",
+                         (fila["partido_id"],)).fetchone()
+        if est and est["estado"] == "guardado":
+            raise ErrorApp("El partido está en el historial: no se puede reemplazar gente")
+
+    pid = datos.get("participante_id")
+    nombre = (datos.get("nombre") or "").strip()
+    es_invitado = not bool(datos.get("miembro"))
+    genero = (datos.get("genero") or "").upper()
+    nuevo = None
+    if pid:
+        p = DB.execute("SELECT * FROM participantes WHERE id = ?", (pid,)).fetchone()
+        if not p:
+            raise ErrorApp("Ese jugador no existe")
+        nuevo = dict(p)
+    elif nombre:
+        for p in DB.execute("SELECT * FROM participantes"):
+            if normalizar(p["nombre"]) == normalizar(nombre):
+                nuevo = dict(p)
+                break
+    else:
+        raise ErrorApp("Escribe el nombre de quien va a reemplazar")
+
+    if nuevo:
+        if fila["participante_id"] and str(nuevo["id"]) == str(fila["participante_id"]):
+            raise ErrorApp(f"{nuevo['nombre']} ya ocupa ese puesto")
+        if DB.execute("SELECT 1 FROM nomina WHERE partido_id = ? AND participante_id = ?"
+                      " AND id != ?", (fila["partido_id"], nuevo["id"], nid)).fetchone():
+            raise ErrorApp(f"{nuevo['nombre']} ya está registrad@ en este partido")
+        if nuevo["expulsado"] and not datos.get("forzar"):
+            raise ErrorApp(f"{nuevo['nombre']} está expulsad@ por multas sin pagar")
+        if not nuevo["activo"] and not datos.get("forzar"):
+            raise ErrorApp(f"{nuevo['nombre']} está inactiv@")
+        nuevo_nombre = nuevo["nombre"]
+        nuevo_genero = nuevo["genero"]
+        nuevo_miembro = bool(nuevo["miembro"])
+        nuevo_pid = nuevo["id"]
+    else:
+        if not es_invitado:
+            raise ErrorApp("Ese jugador no está en la base. Agrégalo primero desde el "
+                           "módulo Jugadores o elige «Invitad@ (persona nueva)».")
+        if genero not in ("F", "M"):
+            raise ErrorApp("Indica el género (F/M) de la persona nueva")
+        registrados = DB.execute(
+            "SELECT nombre_libre FROM nomina WHERE partido_id = ? AND participante_id IS NULL"
+            " AND id != ?", (fila["partido_id"], nid)
+        ).fetchall()
+        if any(normalizar(r["nombre_libre"]) == normalizar(nombre) for r in registrados):
+            raise ErrorApp(f"{nombre} ya está registrad@ en este partido")
+        nuevo_nombre = nombre
+        nuevo_genero = genero
+        nuevo_miembro = False
+        nuevo_pid = None
+
+    if fila["lista"] == "nomina":
+        genero_actual = fila["genero"] or fila["genero_libre"]
+        if nuevo_genero != genero_actual \
+                and not puede_entrar_nomina(fila["partido_id"], nuevo_genero, cfg()) \
+                and not datos.get("forzar"):
+            raise ErrorApp("No hay cupo disponible para el género de la persona nueva")
+        partido = DB.execute("SELECT * FROM partidos WHERE id = ?",
+                             (fila["partido_id"],)).fetchone()
+        if partido and not nuevo_miembro and not permite_invitados(dict(partido)) \
+                and not datos.get("forzar"):
+            raise ErrorApp("El corte de invitados aún no pasa: solo entran a la nómina "
+                           "después de las 9am del día del partido")
+
+    invitado_por = "" if nuevo_pid else (datos.get("invitado_por") or "").strip()
+    if nuevo_pid:
+        DB.execute(
+            "UPDATE nomina SET participante_id = ?, nombre_libre = NULL,"
+            " genero_libre = NULL, invitado_por = ? WHERE id = ?",
+            (nuevo_pid, invitado_por, nid),
+        )
+    else:
+        DB.execute(
+            "UPDATE nomina SET participante_id = NULL, nombre_libre = ?,"
+            " genero_libre = ?, invitado_por = ? WHERE id = ?",
+            (nuevo_nombre, nuevo_genero, invitado_por, nid),
+        )
+    DB.commit()
+    anterior = fila["nombre"] or fila["nombre_libre"]
+    return {"ok": True, "nombre": nuevo_nombre,
+            "mensaje": f"{anterior} fue reemplazad@ por {nuevo_nombre}"}
+
+
 def ascender(partido_id, genero_libre=None):
     """Promueve de la lista de espera al primer jugador que aún tenga cupo disponible."""
     c = cfg()
@@ -1756,6 +1854,8 @@ def enrutar_item(self, recurso, ident, accion, datos):
         if recurso == "nomina":
             if self.command == "DELETE":
                 self.responder(quitar(ident))
+            elif accion == "reemplazar":
+                self.responder(reemplazar(ident, datos))
             elif accion == "mover":
                 if datos.get("lista") not in ("nomina", "espera"):
                     raise ErrorApp("Lista inválida")
