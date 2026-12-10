@@ -436,6 +436,13 @@ textarea { font-size: .85rem; }
 .etq.naranja { background: #fff3e0; color: var(--naranja); }
 .etq.verde { background: #dcfce7; color: var(--verde); }
 .etq.morada { background: #ede9fe; color: var(--morado); }
+.etq.permiso {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  vertical-align: middle;
+}
 
 /* ------------------------------------------------------- autocompletado */
 .autocompletar { position: relative; }

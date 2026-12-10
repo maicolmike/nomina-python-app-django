@@ -165,6 +165,7 @@ function pintar() {
   pintarDonaciones();
   pintarContabilidad();
   pintarJugadores();
+  pintarPermisos();
   pintarConfig();
 
   $("texto").textContent = estado.texto;
@@ -718,7 +719,10 @@ function pintarJugadores() {
           (j.activo ? "" : '<span class="etq gris">inactivo</span>')
         + (j.expulsado ? '<span class="etq roja">expulsado</span>' : "")
         + (j.miembro ? "" : '<span class="etq gris">invitad@</span>')
-        + (j.deuda ? `<span class="etq naranja">debe ${pesos(j.deuda)}</span>` : "");
+        + (j.deuda ? `<span class="etq naranja">debe ${pesos(j.deuda)}</span>` : "")
+        + (j.permiso
+          ? `<span class="etq morada permiso" title="Permiso: ${esc(j.permiso)}">permiso: ${esc(j.permiso)}</span>`
+          : "");
       const ultima = j.ultima_actividad
         ? `Última actividad: ${fechaCorta(j.ultima_actividad)}`
         : "Nunca jugó ni envió invitad@s; se cuenta desde la primera nómina"
@@ -759,6 +763,150 @@ $("j-filtro").addEventListener("change", () => {
   jugadoresPagina = 1;
   pintarJugadores();
 });
+
+// pintarPermisos() -> dibuja los permisos vigentes (quién está ausente y por
+// qué motivo). El jugador se elige con un autocompletado como los demás.
+function pintarPermisos() {
+  const permisos = estado.permisos || [];
+  $("lista-permisos").innerHTML = permisos.length
+    ? permisos.map((p) => `
+      <div class="fila">
+        <span class="nombre">${esc(p.nombre)}<small> · desde ${esc(p.fecha_es)}</small></span>
+        <span class="etq morada permiso">${esc(p.motivo)}</span>
+        <button class="icono" data-editar-permiso="${p.id}" title="Editar permiso">✏️</button>
+        <button class="icono" data-borrar-permiso="${p.id}" title="Quitar permiso">🗑</button>
+      </div>`).join("")
+    : '<p class="vacio">Ningún jugador tiene permiso vigente.</p>';
+}
+
+// Autocompletado del jugador en PERMISO JUGADORES: al escribir va mostrando
+// las coincidencias de la base de jugadores; al elegir una se guarda su id.
+let permJugadorId = null;
+let permJugadorSugeridas = [];
+let permJugadorActivo = -1;
+let permJugadorTemporizador = null;
+let editandoPermisoId = null;
+
+function permJugadorSugerencias() {
+  const q = normalizar($("perm-jugador").value);
+  const lista = estado.jugadores.filter((j) => j.activo && !j.expulsado);
+  if (!q) {
+    permJugadorSugeridas = [];
+  } else {
+    const empieza = lista.filter((j) => normalizar(j.nombre).startsWith(q));
+    const contiene = lista.filter((j) =>
+      normalizar(j.nombre).includes(q) && !empieza.includes(j));
+    permJugadorSugeridas = empieza.concat(contiene).slice(0, 10);
+  }
+  permJugadorActivo = -1;
+  pintarSugerenciasPermJugador();
+}
+
+function pintarSugerenciasPermJugador() {
+  const caja = $("perm-jugador-sugerencias");
+  if (!permJugadorSugeridas.length) { caja.classList.add("oculto"); return; }
+  caja.innerHTML = permJugadorSugeridas.map((s, n) => `
+    <div data-n="${n}" class="${n === permJugadorActivo ? "activa" : ""}">
+      <span>${emoji(s.genero)} ${esc(s.nombre)}</span>
+      <span class="meta">${s.permiso ? `permiso: ${esc(s.permiso)}` : (s.miembro ? "grupo" : "invitad@")}</span>
+    </div>`).join("");
+  caja.classList.remove("oculto");
+}
+
+function elegirPermJugador(s) {
+  $("perm-jugador").value = s.nombre;
+  permJugadorId = s.id;
+  $("perm-jugador-sugerencias").classList.add("oculto");
+}
+
+// Vuelve el formulario de permisos a modo "agregar".
+function resetFormPermiso() {
+  editandoPermisoId = null;
+  permJugadorId = null;
+  $("perm-jugador").value = "";
+  $("perm-motivo").value = "";
+  $("btn-agregar-permiso").textContent = "Agregar permiso";
+  $("btn-cancelar-permiso").classList.add("oculto");
+  $("perm-jugador-sugerencias").classList.add("oculto");
+}
+
+$("perm-jugador").addEventListener("input", () => {
+  permJugadorId = null;
+  clearTimeout(permJugadorTemporizador);
+  permJugadorTemporizador = setTimeout(permJugadorSugerencias, 140);
+});
+$("perm-jugador").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!permJugadorSugeridas.length) return;
+    e.preventDefault();
+    permJugadorActivo = Math.max(0, Math.min(permJugadorSugeridas.length - 1,
+      permJugadorActivo + (e.key === "ArrowDown" ? 1 : -1)));
+    pintarSugerenciasPermJugador();
+  } else if (e.key === "Enter") {
+    if (permJugadorActivo >= 0 && permJugadorSugeridas[permJugadorActivo]) {
+      e.preventDefault();
+      elegirPermJugador(permJugadorSugeridas[permJugadorActivo]);
+    }
+  } else if (e.key === "Escape") {
+    $("perm-jugador-sugerencias").classList.add("oculto");
+  }
+});
+$("perm-jugador-sugerencias").addEventListener("click", (e) => {
+  const div = e.target.closest("div[data-n]");
+  if (div) elegirPermJugador(permJugadorSugeridas[Number(div.dataset.n)]);
+});
+
+// Ocultar/mostrar la lista de jugadores y la sección de permisos.
+$("btn-toggle-lista-jugadores").addEventListener("click", () => {
+  const bloque = $("bloque-lista-jugadores");
+  bloque.classList.toggle("oculto");
+  $("btn-toggle-lista-jugadores").textContent =
+    bloque.classList.contains("oculto") ? "Ver" : "Ocultar";
+});
+$("btn-toggle-permisos").addEventListener("click", () => {
+  const bloque = $("bloque-permisos");
+  bloque.classList.toggle("oculto");
+  $("btn-toggle-permisos").textContent =
+    bloque.classList.contains("oculto") ? "Ver" : "Ocultar";
+  if (!bloque.classList.contains("oculto")) {
+    pintarPermisos();
+    $("perm-jugador").focus();
+  }
+});
+
+// Guarda el motivo por el que un jugador estará ausente de las nóminas.
+$("btn-agregar-permiso").addEventListener("click", async () => {
+  let participante_id = permJugadorId;
+  const motivo = $("perm-motivo").value.trim();
+  // Si escribió el nombre completo sin pulsar la sugerencia, se acepta.
+  if (!participante_id) {
+    const q = normalizar($("perm-jugador").value);
+    const exacto = estado.jugadores
+      .filter((j) => j.activo && !j.expulsado)
+      .find((j) => normalizar(j.nombre) === q);
+    if (exacto) participante_id = exacto.id;
+  }
+  if (!participante_id) { alert("Selecciona el jugador de la lista"); return; }
+  if (!motivo) { alert("Escribe el motivo del permiso"); return; }
+  try {
+    if (editandoPermisoId) {
+      await api(`/api/permisos/${editandoPermisoId}/editar`, {
+        method: "POST", body: { participante_id, motivo },
+      });
+      resetFormPermiso();
+      await cargar();
+      aviso("Permiso actualizado.");
+    } else {
+      await api("/api/permisos", { method: "POST", body: { participante_id, motivo } });
+      resetFormPermiso();
+      await cargar();
+      aviso("Permiso agregado.");
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+});
+$("btn-cancelar-permiso").addEventListener("click", resetFormPermiso);
 
 // ------------------------------------------------------- buscar jugador
 // Input autocompletable bajo "JUGADORES DEL GRUPO": sugiere jugadores de la
@@ -942,6 +1090,7 @@ document.addEventListener("click", (e) => {
     $("dn-nombre-sugerencias").classList.add("oculto");
     $("rr-sugerencias").classList.add("oculto");
     $("rr-invita-sugerencias").classList.add("oculto");
+    $("perm-jugador-sugerencias").classList.add("oculto");
   }
 });
 
@@ -1318,6 +1467,22 @@ document.addEventListener("click", async (e) => {
     } else if (d.borrarJugador) {
       if (!confirm("¿Borrar este jugador y su historial?")) return;
       await api(`/api/jugadores/${d.borrarJugador}`, { method: "DELETE" });
+    } else if (d.editarPermiso) {
+      const p = (estado.permisos || []).find((x) => String(x.id) === d.editarPermiso);
+      if (!p) return;
+      editandoPermisoId = p.id;
+      permJugadorId = p.participante_id;
+      $("perm-jugador").value = p.nombre;
+      $("perm-motivo").value = p.motivo;
+      $("btn-agregar-permiso").textContent = "💾 Guardar cambios";
+      $("btn-cancelar-permiso").classList.remove("oculto");
+      $("perm-jugador-sugerencias").classList.add("oculto");
+      $("perm-motivo").focus();
+      return;
+    } else if (d.borrarPermiso) {
+      if (!confirm("¿Quitar este permiso? El jugador vuelve a contar como disponible.")) return;
+      await api(`/api/permisos/${d.borrarPermiso}`, { method: "DELETE" });
+      if (String(editandoPermisoId) === d.borrarPermiso) resetFormPermiso();
     } else {
       return;
     }

@@ -174,6 +174,7 @@ MULTAS_SEED = [
 #                  Un invitado sin ficha se guarda con nombre_libre/genero_libre.
 #  - multas:       las multas de cada jugador (valor, abonos, plazo, estado)
 #  - motivos_multa: motivos de multa (los fijos y los que agrega la directiva)
+#  - permisos:     motivos por los que un jugador está ausente de la nómina
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS config (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS participantes (
@@ -226,6 +227,13 @@ CREATE TABLE IF NOT EXISTS motivos_multa (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   texto TEXT NOT NULL UNIQUE,
   valor INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS permisos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  participante_id INTEGER NOT NULL REFERENCES participantes(id) ON DELETE CASCADE,
+  motivo TEXT NOT NULL,
+  fecha TEXT NOT NULL,
+  creado TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sesiones (
   token TEXT PRIMARY KEY,
@@ -817,6 +825,18 @@ def fecha_primera_nomina():
     return fila["fecha"] if fila else None
 
 
+# permisos_lista() -> los permisos vigentes (motivo de ausencia de cada
+# jugador), con el nombre del jugador y la fecha ya formateada.
+def permisos_lista():
+    return [
+        {**dict(f), "fecha_es": fecha_es(f["fecha"])}
+        for f in DB.execute(
+            "SELECT pe.id, pe.participante_id, pe.motivo, pe.fecha, j.nombre"
+            " FROM permisos pe JOIN participantes j ON j.id = pe.participante_id"
+            " ORDER BY j.nombre COLLATE NOCASE, pe.id")
+    ]
+
+
 # jugadores_lista() -> todos los jugadores con su deuda pendiente total.
 def jugadores_lista():
     deudas = {
@@ -870,6 +890,9 @@ def jugadores_lista():
                 if fecha > ultima.get(pid, ""):
                     ultima[pid] = fecha
 
+    permisos = dict(DB.execute(
+        "SELECT participante_id, motivo FROM permisos"))
+
     hoy = date.today()
     inicio = fecha_primera_nomina()
     salida = []
@@ -877,6 +900,7 @@ def jugadores_lista():
         d["deuda"] = max(0, deudas.get(d["id"], 0))
         d["partidos"] = partidos_jugador.get(d["id"], 0)
         d["invitados"] = invitados.get(d["id"], 0)
+        d["permiso"] = permisos.get(d["id"], "")
         fecha = ultima.get(d["id"])
         d["ultima_actividad"] = fecha
         # Quien nunca jugó ni envió invitad@s se mide desde la primera nómina;
@@ -1215,6 +1239,7 @@ def estado_completo(rol, partido_id=None):
         "contabilidad": contabilidad(),
         "jugadores": jugadores_lista(),
         "inicio_nominas": fecha_primera_nomina(),
+        "permisos": permisos_lista(),
         "partidos": partidos_lista(),
         "resumen_partidos": resumen_partidos,
         "canchas": canchas_lista("", 200),
@@ -1860,7 +1885,7 @@ class Handler(BaseHTTPRequestHandler):
                 session_set(token, {"rol": "directiva", "nombre": "directiva"})
             self.responder(resultado)
             return
-        m = re.fullmatch(r"/api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas)/(\d+)(?:/(\w+))?", ruta)
+        m = re.fullmatch(r"/api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas|permisos)/(\d+)(?:/(\w+))?", ruta)
         if m:
             enrutar_item(self, m.group(1), int(m.group(2)), m.group(3), datos)
         elif ruta == "/api/nomina":
@@ -1876,6 +1901,8 @@ class Handler(BaseHTTPRequestHandler):
             self.responder(registrar_multa(datos))
         elif ruta == "/api/donaciones":
             self.responder(registrar_donacion(datos))
+        elif ruta == "/api/permisos":
+            self.responder(registrar_permiso(datos))
         elif ruta == "/api/partidos":
             c = cfg()
             fecha = (datos.get("fecha") or "").strip()
@@ -2014,6 +2041,14 @@ def enrutar_item(self, recurso, ident, accion, datos):
                 return
             if accion == "editar":
                 self.responder(editar_donacion(ident, datos))
+                return
+            raise ErrorApp("Acción inválida")
+        elif recurso == "permisos":
+            if self.command == "DELETE":
+                self.responder(borrar_permiso(ident))
+                return
+            if accion == "editar":
+                self.responder(editar_permiso(ident, datos))
                 return
             raise ErrorApp("Acción inválida")
         elif recurso == "jugadores":
@@ -2193,6 +2228,58 @@ def editar_donacion(ident, datos):
 def borrar_donacion(ident):
     """Borra una donación."""
     DB.execute("DELETE FROM donaciones WHERE id = ?", (ident,))
+    DB.commit()
+    return {"ok": True}
+
+
+def registrar_permiso(datos):
+    """Guarda el motivo por el que un jugador estará ausente de la nómina.
+    Solo se permite un permiso vigente por jugador; se quita al reintegrarse."""
+    datos = datos or {}
+    pid = entero(datos.get("participante_id"), 0)
+    motivo = (datos.get("motivo") or "").strip()
+    if not pid:
+        raise ErrorApp("Selecciona el jugador")
+    if not motivo:
+        raise ErrorApp("Escribe el motivo del permiso")
+    if not DB.execute("SELECT 1 FROM participantes WHERE id = ?", (pid,)).fetchone():
+        raise ErrorApp("El jugador seleccionado no existe")
+    if DB.execute("SELECT 1 FROM permisos WHERE participante_id = ?", (pid,)).fetchone():
+        raise ErrorApp("Ese jugador ya tiene un permiso vigente")
+    DB.execute(
+        "INSERT INTO permisos (participante_id, motivo, fecha, creado) VALUES (?,?,?,?)",
+        (pid, motivo, date.today().isoformat(),
+         datetime.now().isoformat(timespec="seconds")),
+    )
+    DB.commit()
+    return {"ok": True}
+
+
+def editar_permiso(ident, datos):
+    """Modifica el jugador y/o el motivo de un permiso vigente."""
+    datos = datos or {}
+    pid = entero(datos.get("participante_id"), 0)
+    motivo = (datos.get("motivo") or "").strip()
+    if not pid:
+        raise ErrorApp("Selecciona el jugador")
+    if not motivo:
+        raise ErrorApp("Escribe el motivo del permiso")
+    if not DB.execute("SELECT 1 FROM permisos WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("El permiso no existe", 404)
+    if not DB.execute("SELECT 1 FROM participantes WHERE id = ?", (pid,)).fetchone():
+        raise ErrorApp("El jugador seleccionado no existe")
+    if DB.execute("SELECT 1 FROM permisos WHERE participante_id = ? AND id != ?",
+                  (pid, ident)).fetchone():
+        raise ErrorApp("Ese jugador ya tiene otro permiso vigente")
+    DB.execute("UPDATE permisos SET participante_id = ?, motivo = ? WHERE id = ?",
+               (pid, motivo, ident))
+    DB.commit()
+    return {"ok": True}
+
+
+def borrar_permiso(ident):
+    """Quita el permiso de un jugador (ya se reintegró a las nóminas)."""
+    DB.execute("DELETE FROM permisos WHERE id = ?", (ident,))
     DB.commit()
     return {"ok": True}
 

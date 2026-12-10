@@ -155,6 +155,9 @@ def api_post(request, recurso):
     if recurso == "donaciones":
         return _responder(servidor.registrar_donacion(datos))
 
+    if recurso == "permisos":
+        return _responder(servidor.registrar_permiso(datos))
+
     if recurso == "partidos":
         c = servidor.cfg()
         fecha = (datos.get("fecha") or "").strip()
@@ -345,6 +348,13 @@ def api_item(request, recurso, ident, accion=None):
             return _responder(servidor.borrar_donacion(id_))
         if accion == "editar":
             return _responder(servidor.editar_donacion(id_, datos))
+        raise servidor.ErrorApp("Acción inválida")
+
+    if recurso == "permisos":
+        if request.method == "DELETE":
+            return _responder(servidor.borrar_permiso(id_))
+        if accion == "editar":
+            return _responder(servidor.editar_permiso(id_, datos))
         raise servidor.ErrorApp("Acción inválida")
 
     if recurso == "jugadores":
