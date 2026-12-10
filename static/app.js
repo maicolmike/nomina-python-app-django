@@ -2470,8 +2470,9 @@ function copiarConTextArea(texto) {
   return copiado;
 }
 
-$("btn-copiar").addEventListener("click", async () => {
-  const boton = $("btn-copiar"); // el <button> "Copiar" de la tarjeta de WhatsApp
+// copiarTextoWhatsapp(boton) -> copia el texto de WhatsApp y avisa en el
+// propio botón ("¡Copiado!") sin importar cuál de los dos botones se pulsó.
+async function copiarTextoWhatsapp(boton) {
   try {
     // estado.texto es el mensaje que el servidor generó para WhatsApp.
     const copiado = await copiarAlPortapapeles(estado.texto);
@@ -2482,7 +2483,13 @@ $("btn-copiar").addEventListener("click", async () => {
   }
   // Vuelve a decir "Copiar" después de 2 segundos.
   setTimeout(() => (boton.textContent = "Copiar"), 2000);
-});
+}
+
+// Botón "Copiar" de la tarjeta de WhatsApp.
+$("btn-copiar").addEventListener("click", () => copiarTextoWhatsapp($("btn-copiar")));
+// Botón "Copiar" que está al lado de "Anotar en nómina".
+$("btn-copiar-anotar").addEventListener("click", () =>
+  copiarTextoWhatsapp($("btn-copiar-anotar")));
 
 // ------------------------------------------------------- imagen de nómina
 // generarImagenNomina() -> dibuja una imagen con la información de la nómina

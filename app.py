@@ -1149,6 +1149,25 @@ def estado_completo(rol, partido_id=None):
     }
 
 
+# lineas_multas_whatsapp(pendientes, expulsados) -> arma el bloque del listado
+# de multas para el texto de WhatsApp. Deja una línea en blanco después del
+# título y otra entre persona y persona, para que no quede todo pegado.
+def lineas_multas_whatsapp(pendientes, expulsados):
+    lineas = ["", "*LISTADO DE MULTAS:*", ""]
+    anterior = None
+    for m in pendientes:
+        if m["participante_id"] in expulsados:
+            continue
+        if anterior is not None and m["participante_id"] != anterior:
+            lineas.append("")
+        abono = f" *abono*: {m['abono']:,}".replace(",", ".") if m["abono"] else ""
+        lineas.append(f"*{m['nombre']}* Fecha: {m['fecha_es']}"
+                      + f" valor: {m['valor']:,}".replace(",", ".")
+                      + abono + f" *Plazo máx*: {m['plazo_es']}")
+        anterior = m["participante_id"]
+    return lineas
+
+
 # texto_whatsapp(partido) -> arma el mensaje completo que se copia a WhatsApp:
 # encabezado, nómina numerada, lista de espera, multas, reglas y eliminados.
 def texto_whatsapp(partido=None):
@@ -1165,14 +1184,7 @@ def texto_whatsapp(partido=None):
     L = [c["nombre_grupo"], "*SOLO DIRECTIVA MANIPULA LA NÓMINA*", "Decir voy + nombre + apellido"]
     if not partido:
         L += ["", "No hay partido en uso."]
-        L += ["", "*LISTADO DE MULTAS:*"]
-        for m in pendientes:
-            if m["participante_id"] in expulsados:
-                continue
-            abono = f" *abono*: {m['abono']:,}".replace(",", ".") if m["abono"] else ""
-            L.append(f"*{m['nombre']}* Fecha: {m['fecha_es']}"
-                     + f" valor: {m['valor']:,}".replace(",", ".")
-                     + abono + f" *Plazo máx*: {m['plazo_es']}")
+        L += lineas_multas_whatsapp(pendientes, expulsados)
         L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
               c["reglamento_multas"]]
         return "\n".join(L)
@@ -1208,14 +1220,7 @@ def texto_whatsapp(partido=None):
     for n, i in enumerate(espera, 1):
         extra = f" ({i['invitado_por']})" if i["invitado_por"] else ""
         L.append(f"{n}. {i['nombre']}{extra}")
-    L += ["", "*LISTADO DE MULTAS:*"]
-    for m in pendientes:
-        if m["participante_id"] in expulsados:
-            continue
-        abono = f" *abono*: {m['abono']:,}".replace(",", ".") if m["abono"] else ""
-        L.append(f"*{m['nombre']}* Fecha: {m['fecha_es']}"
-                 + f" valor: {m['valor']:,}".replace(",", ".")
-                 + abono + f" *Plazo máx*: {m['plazo_es']}")
+    L += lineas_multas_whatsapp(pendientes, expulsados)
     L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
           c["reglamento_multas"]]
     return "\n".join(L)

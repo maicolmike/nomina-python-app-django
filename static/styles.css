@@ -169,6 +169,7 @@ main { max-width: 640px; margin: 0 auto; padding: 14px; }
 }
 [title^="Borrar"], [title="Quitar"] { color: var(--rojo); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#btn-anotar { flex: 1; }
 .paginacion { justify-content: center; align-items: center; font-size: .78rem; }
 .fila.resaltado { animation: resaltarFila 2s ease; }
 @keyframes resaltarFila {
