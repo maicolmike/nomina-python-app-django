@@ -533,6 +533,8 @@
       <div class="rejilla solo-directiva">
         <label class="ancho">Nombre del grupo <input id="cf-nombre_grupo"></label>
         <label>Plazo para pagar (días) <input id="cf-plazo_dias" type="number" min="1"></label>
+        <label>Inactividad para marcar en rojo (meses)
+          <input id="cf-meses_inactividad" type="number" min="1" max="60" step="1"></label>
         <label class="ancho">PIN de la directiva (vacío = no cambiar · escribe SIN-PIN para quitarlo)
           <input id="cf-pin" placeholder="Nuevo PIN"></label>
         <button id="btn-guardar-config" class="btn verde ancho">Guardar configuración</button>

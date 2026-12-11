@@ -670,8 +670,14 @@ const JUGADORES_POR_PAGINA = 10;
 let jugadoresPagina = 1;
 let filtroJugadores = "";
 
+// mesesInactividad() -> plazo configurado en Configuración para marcar a un
+// jugador como inactivo (por defecto, 3 meses).
+function mesesInactividad() {
+  return Math.max(1, Number(estado.config && estado.config.meses_inactividad) || 3);
+}
+
 // jugadoresVisibles() -> aplica el filtro elegido en el select: los que llevan
-// 3+ meses sin jugar ni invitar, o los que no tienen ningún registro.
+// el plazo configurado sin jugar ni invitar, o los que no tienen ningún registro.
 function jugadoresVisibles() {
   if (filtroJugadores === "inactivos") {
     return estado.jugadores.filter((j) => j.inactivo);
@@ -688,7 +694,7 @@ function tiempoSinActividad(j) {
   const dias = j.dias_sin_actividad;
   if (dias === null || dias === undefined) return "—";
   if (dias === 0) return "hoy";
-  if (dias < 90) return `hace ${dias} d`;
+  if (dias < mesesInactividad() * 30) return `hace ${dias} d`;
   const meses = Math.floor(dias / 30);
   return meses < 12 ? `hace ${meses} m` : `hace ${Math.floor(dias / 365)} a`;
 }
@@ -998,6 +1004,8 @@ $("j-buscar-sugerencias").addEventListener("click", (e) => {
 // pintarConfig() -> rellena los campos del formulario de configuración con
 // los valores actuales (si no estamos justo editando).
 function pintarConfig() {
+  const opt = document.querySelector('#j-filtro option[value="inactivos"]');
+  if (opt) opt.textContent = `${mesesInactividad()}+ meses sin jugar ni invitar`;
   if (editandoConfig) return;
   Object.entries(estado.config).forEach(([k, v]) => {
     const el = $("cf-" + k);

@@ -36,9 +36,10 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 DB_PATH = os.environ.get("NOMINA_DB", os.path.join(BASE_DIR, "nomina.db"))
 PORT = int(os.environ.get("NOMINA_PORT", "8000"))
 
-# DIAS_INACTIVIDAD -> después de cuántos días sin jugar ni enviar invitad@s se
-# marca al jugador como inactivo (3 meses ≈ 90 días) en la pestaña Jugadores.
-DIAS_INACTIVIDAD = 90
+# MESES_INACTIVIDAD_DEFAULT -> plazo inicial (en meses) sin jugar ni enviar
+# invitad@s para marcar al jugador como inactivo en la pestaña Jugadores.
+# La directiva puede cambiarlo desde Configuración (se guarda en "config").
+MESES_INACTIVIDAD_DEFAULT = 3
 
 # Así se maneja la base para que varias personas puedan trabajar a la vez (hasta ~5):
 #   - Cada petición abre su PROPIA conexión SQLite y la cierra al terminar; así los
@@ -93,6 +94,7 @@ CONFIG_DEFAULT = {
     "cupos_hombres": "6",
     "cupos_personalizados": "0",
     "plazo_dias": "15",
+    "meses_inactividad": str(MESES_INACTIVIDAD_DEFAULT),
     "multa_tarde": "2000",
     "multa_no_alisto": "1000",
     "multa_no_asistio": "10000",
@@ -956,6 +958,10 @@ def jugadores_lista():
 
     hoy = date.today()
     inicio = fecha_primera_nomina()
+    # Plazo configurable desde Configuración: por defecto 3 meses (90 días).
+    meses_inactividad = max(1, entero(cfg().get("meses_inactividad"),
+                                      MESES_INACTIVIDAD_DEFAULT))
+    dias_inactividad = meses_inactividad * 30
     salida = []
     for d in jugadores:
         d["deuda"] = max(0, deudas.get(d["id"], 0))
@@ -975,7 +981,7 @@ def jugadores_lista():
             except ValueError:
                 dias = None
             d["dias_sin_actividad"] = max(0, dias) if dias is not None else None
-            d["inactivo"] = dias is not None and dias >= DIAS_INACTIVIDAD
+            d["inactivo"] = dias is not None and dias >= dias_inactividad
         else:
             d["dias_sin_actividad"] = None
             d["inactivo"] = False
