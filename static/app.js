@@ -777,18 +777,32 @@ $("j-filtro").addEventListener("change", () => {
 });
 
 // pintarPermisos() -> dibuja los permisos vigentes (quién está ausente y por
-// qué motivo). El jugador se elige con un autocompletado como los demás.
+// qué motivo). Se muestran de 10 en 10, con paginación como los jugadores.
+const PERMISOS_POR_PAGINA = 10;
+let permisosPagina = 1;
+
 function pintarPermisos() {
   const permisos = estado.permisos || [];
-  $("lista-permisos").innerHTML = permisos.length
-    ? permisos.map((p) => `
+  $("c-permisos").textContent = `(${permisos.length})`;
+  const totalPaginas = Math.max(1, Math.ceil(permisos.length / PERMISOS_POR_PAGINA));
+  permisosPagina = Math.max(1, Math.min(permisosPagina, totalPaginas));
+  const desde = (permisosPagina - 1) * PERMISOS_POR_PAGINA;
+  const pagina = permisos.slice(desde, desde + PERMISOS_POR_PAGINA);
+  $("lista-permisos").innerHTML = (permisos.length
+    ? pagina.map((p) => `
       <div class="fila">
         <span class="nombre">${esc(p.nombre)}<small> · desde ${esc(p.fecha_es)}</small></span>
         <span class="etq morada permiso">${esc(p.motivo)}</span>
         <button class="icono" data-editar-permiso="${p.id}" title="Editar permiso">✏️</button>
         <button class="icono" data-borrar-permiso="${p.id}" title="Quitar permiso">🗑</button>
       </div>`).join("")
-    : '<p class="vacio">Ningún jugador tiene permiso vigente.</p>';
+    : '<p class="vacio">Ningún jugador tiene permiso vigente.</p>')
+    + (permisos.length > PERMISOS_POR_PAGINA ? `
+    <div class="acciones paginacion">
+      <button class="btn claro chico" data-perm-prev="1" ${permisosPagina <= 1 ? "disabled" : ""}>‹ Anterior</button>
+      <span>Página ${permisosPagina} de ${totalPaginas}</span>
+      <button class="btn claro chico" data-perm-next="1" ${permisosPagina >= totalPaginas ? "disabled" : ""}>Siguiente ›</button>
+    </div>` : "");
 }
 
 // Autocompletado del jugador en PERMISO JUGADORES: al escribir va mostrando
@@ -1397,6 +1411,14 @@ document.addEventListener("click", async (e) => {
     } else if (d.jugNext) {
       jugadoresPagina++;
       pintarJugadores();
+      return;
+    } else if (d.permPrev) {
+      permisosPagina = Math.max(1, permisosPagina - 1);
+      pintarPermisos();
+      return;
+    } else if (d.permNext) {
+      permisosPagina++;
+      pintarPermisos();
       return;
     } else if (d.ctPrev) {
       ctPaginas[d.ctPrev] = Math.max(1, ctPaginas[d.ctPrev] - 1);
