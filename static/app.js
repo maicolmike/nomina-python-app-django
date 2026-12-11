@@ -473,11 +473,11 @@ function pintarMultas() {
     </div>`;
 }
 
-// motivoCorto("Llegó tarde (regla 4)") -> "Llegó tarde". Quita los paréntesis
-// y junta los espacios, para que el texto del motivo se vea limpio.
+// motivoCorto("Llegó tarde (regla 4)") -> "Llegó tarde". Quita las referencias
+// del tipo "(regla N)" y junta los espacios, para que el motivo se vea limpio.
 function motivoCorto(motivo) {
   return String(motivo || "")
-    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s*\(\s*regla\s+\d+\s*\)\s*/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

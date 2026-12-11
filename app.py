@@ -73,14 +73,26 @@ REGLAMENTO_MULTAS_DEFAULT = """1. Plazo maximo para pagar multas son 15 dias apa
 # MOTIVOS_MULTA -> los motivos fijos de multa (los de siempre). Cada uno tiene
 # una "clave" (nombre interno) y el texto que ve la directiva en pantalla.
 MOTIVOS_MULTA = [
-    ("multa_tarde", "Llegó tarde (regla 4)"),
-    ("multa_no_alisto", "No se alistó / no entró a la cancha (regla 3)"),
-    ("multa_no_asistio", "No asistió (regla 5)"),
-    ("multa_salio", "Salió bravo o antes de terminar (regla 6)"),
-    ("multa_agresion", "Agresión (regla 7)"),
-    ("multa_falta", "Falta con contacto físico o lesión (regla 9)"),
-    ("multa_reingreso", "Reingreso al grupo (regla 2)"),
+    ("multa_tarde", "Llegó tarde"),
+    ("multa_no_alisto", "No se alistó / no entró a la cancha"),
+    ("multa_no_asistio", "No asistió"),
+    ("multa_salio", "Salió bravo o antes de terminar"),
+    ("multa_agresion", "Agresión"),
+    ("multa_falta", "Falta con contacto físico o lesión"),
+    ("multa_reingreso", "Reingreso al grupo"),
 ]
+
+# MOTIVOS_REGLA -> número de la línea del reglamento con la que se enlaza cada
+# motivo fijo. Se usa solo al crear la base por primera vez.
+MOTIVOS_REGLA = {
+    "multa_tarde": 4,
+    "multa_no_alisto": 3,
+    "multa_no_asistio": 5,
+    "multa_salio": 6,
+    "multa_agresion": 7,
+    "multa_falta": 9,
+    "multa_reingreso": 2,
+}
 
 # CONFIG_DEFAULT -> configuración inicial del grupo. Estos valores se guardan
 # en la tabla "config" y luego la directiva puede cambiarlos desde la interfaz.
@@ -289,6 +301,13 @@ def normalizar(texto):
     return re.sub(r"\s+", " ", t)
 
 
+# limpiar_referencia_regla("Agresión (regla 7)") -> "Agresión". Quita del texto
+# las referencias del tipo "(regla N)" que antes se mostraban en los motivos.
+def limpiar_referencia_regla(texto):
+    limpio = re.sub(r"\s*\(\s*regla\s+\d+\s*\)", " ", texto or "", flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", limpio).strip()
+
+
 # fecha_es("2026-08-08") -> "08/08/2026". Solo cambia el formato para mostrarlo.
 def fecha_es(fecha_iso):
     try:
@@ -422,6 +441,7 @@ def init_db():
         migrar_ganancia(con)
         for clave, valor in CONFIG_DEFAULT.items():
             con.execute("INSERT OR IGNORE INTO config (clave, valor) VALUES (?,?)", (clave, valor))
+        migrar_motivos_sin_regla(con)
         migrar_motivos(con)
         migrar_reglas_reglamento(con)
         if not con.execute("SELECT 1 FROM participantes LIMIT 1").fetchone():
@@ -466,7 +486,7 @@ def quitar_numero_linea(linea, posicion):
 def migrar_reglas_reglamento(con):
     """Copia las reglas y el reglamento que estaban como texto en 'config' a
     las tablas editables reglas/reglamento. Solo aplica la primera vez (si las
-    tablas están vacías). Después enlaza cada motivo '(regla N)' con su línea."""
+    tablas están vacías). Después enlaza cada motivo con su línea del reglamento."""
     columnas = {r[1] for r in con.execute("PRAGMA table_info(reglamento)")}
     if "auto" not in columnas:
         con.execute("ALTER TABLE reglamento ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
@@ -481,14 +501,49 @@ def migrar_reglas_reglamento(con):
             con.execute("INSERT INTO reglamento (texto, orden) VALUES (?,?)", (texto, orden))
         for m in con.execute("SELECT id, texto FROM motivos_multa").fetchall():
             enlace = re.search(r"\(regla\s+(\d+)\)", m["texto"], re.IGNORECASE)
-            if not enlace:
+            if enlace:
+                numero_regla = int(enlace.group(1))
+            else:
+                numero_regla = next(
+                    (MOTIVOS_REGLA[clave] for clave, texto in MOTIVOS_MULTA
+                     if normalizar(texto) == normalizar(m["texto"])),
+                    None)
+            if numero_regla is None:
                 continue
             fila = con.execute(
                 "SELECT id FROM reglamento WHERE orden = ? AND motivo_id IS NULL"
-                " ORDER BY id LIMIT 1", (int(enlace.group(1)),)).fetchone()
+                " ORDER BY id LIMIT 1", (numero_regla,)).fetchone()
             if fila:
                 con.execute("UPDATE reglamento SET motivo_id = ? WHERE id = ?",
                             (m["id"], fila["id"]))
+    con.commit()
+
+
+def migrar_motivos_sin_regla(con):
+    """Quita '(regla N)' de los motivos y de las multas ya guardadas.
+
+    Esa referencia solo servía para enlazar el motivo con su línea del
+    reglamento; el enlace queda guardado en motivo_id. Si al limpiar el texto
+    coincide con otro motivo existente, se conserva ese y se borra el repetido.
+    """
+    for fila in con.execute("SELECT id, texto FROM motivos_multa").fetchall():
+        limpio = limpiar_referencia_regla(fila["texto"])
+        if not limpio or limpio == fila["texto"]:
+            continue
+        repetido = con.execute(
+            "SELECT id FROM motivos_multa WHERE texto = ? COLLATE NOCASE AND id != ?",
+            (limpio, fila["id"])).fetchone()
+        if repetido:
+            con.execute("UPDATE reglamento SET motivo_id = ? WHERE motivo_id = ?",
+                        (repetido["id"], fila["id"]))
+            con.execute("DELETE FROM motivos_multa WHERE id = ?", (fila["id"],))
+        else:
+            con.execute("UPDATE motivos_multa SET texto = ? WHERE id = ?",
+                        (limpio, fila["id"]))
+    for fila in con.execute("SELECT id, motivo FROM multas").fetchall():
+        limpio = limpiar_referencia_regla(fila["motivo"])
+        if limpio != (fila["motivo"] or ""):
+            con.execute("UPDATE multas SET motivo = ? WHERE id = ?", (limpio, fila["id"]))
     con.commit()
 
 
@@ -1117,7 +1172,7 @@ def registrar_motivo(datos):
     La línea queda enlazada al motivo: cuando cambie el valor, el reglamento y
     el texto de WhatsApp muestran el valor nuevo automáticamente.
     """
-    texto = (datos.get("texto") or "").strip()
+    texto = limpiar_referencia_regla(datos.get("texto"))
     valor = entero(datos.get("valor"), 0)
     if not texto:
         raise ErrorApp("Escribe el motivo de la multa")
@@ -1128,16 +1183,15 @@ def registrar_motivo(datos):
         raise ErrorApp("Ese motivo ya existe")
     cur = DB.execute("INSERT INTO motivos_multa (texto, valor) VALUES (?,?)", (texto, valor))
     motivo_id = cur.lastrowid
-    limpio = re.sub(r"\s*\(regla\s+\d+\)\s*$", "", texto, flags=re.IGNORECASE).strip() or texto
     orden = DB.execute("SELECT COALESCE(MAX(orden), 0) + 1 n FROM reglamento").fetchone()["n"]
     DB.execute("INSERT INTO reglamento (texto, motivo_id, orden, auto) VALUES (?,?,?,1)",
-               (limpio, motivo_id, orden))
+               (texto, motivo_id, orden))
     DB.commit()
     return {"ok": True, "id": motivo_id}
 
 
 def editar_motivo(ident, datos):
-    texto = (datos.get("texto") or "").strip()
+    texto = limpiar_referencia_regla(datos.get("texto"))
     valor = entero(datos.get("valor"), 0)
     if not texto:
         raise ErrorApp("El motivo no puede quedar vacío")
@@ -1145,6 +1199,9 @@ def editar_motivo(ident, datos):
         raise ErrorApp("El valor del motivo debe ser mayor a 0")
     if not DB.execute("SELECT 1 FROM motivos_multa WHERE id = ?", (ident,)).fetchone():
         raise ErrorApp("Ese motivo no existe", 404)
+    if DB.execute("SELECT 1 FROM motivos_multa WHERE texto = ? COLLATE NOCASE AND id != ?",
+                  (texto, ident)).fetchone():
+        raise ErrorApp("Ese motivo ya existe")
     DB.execute("UPDATE motivos_multa SET texto = ?, valor = ? WHERE id = ?",
                (texto, valor, ident))
     DB.commit()
