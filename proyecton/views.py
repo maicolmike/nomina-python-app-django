@@ -129,7 +129,8 @@ def api_auth(request, accion):
 @_manejar_errors
 def api_post(request, recurso):
     """Rutas de colección: /api/nomina, /api/jugadores, /api/multas,
-    /api/partidos, /api/motivos, /api/canchas y /api/config."""
+    /api/partidos, /api/motivos, /api/reglas, /api/reglamento, /api/canchas
+    y /api/config."""
     if recurso == "canchas" and request.method == "GET":
         limite = min(20, max(1, servidor.entero(request.GET.get("limite") or "10", 10)))
         return _responder({"resultados": servidor.canchas_lista(
@@ -183,18 +184,13 @@ def api_post(request, recurso):
             mas_antiguo and mas_antiguo["id"] == pid)})
 
     if recurso == "motivos":
-        texto = (datos.get("texto") or "").strip()
-        valor = servidor.entero(datos.get("valor"), 0)
-        if not texto:
-            raise servidor.ErrorApp("Escribe el motivo de la multa")
-        if valor <= 0:
-            raise servidor.ErrorApp("El valor del motivo debe ser mayor a 0")
-        if servidor.DB.execute("SELECT 1 FROM motivos_multa WHERE texto = ? COLLATE NOCASE",
-                               (texto,)).fetchone():
-            raise servidor.ErrorApp("Ese motivo ya existe")
-        servidor.DB.execute("INSERT INTO motivos_multa (texto, valor) VALUES (?,?)", (texto, valor))
-        servidor.DB.commit()
-        return _responder({"ok": True})
+        return _responder(servidor.registrar_motivo(datos))
+
+    if recurso == "reglas":
+        return _responder(servidor.agregar_regla(datos))
+
+    if recurso == "reglamento":
+        return _responder(servidor.agregar_regla_reglamento(datos))
 
     if recurso == "canchas":
         return _responder(servidor.agregar_cancha(datos.get("nombre") or ""))
@@ -386,20 +382,24 @@ def api_item(request, recurso, ident, accion=None):
 
     if recurso == "motivos":
         if request.method == "DELETE":
-            servidor.DB.execute("DELETE FROM motivos_multa WHERE id = ?", (id_,))
-        elif accion == "editar":
-            texto = (datos.get("texto") or "").strip()
-            valor = servidor.entero(datos.get("valor"), 0)
-            if not texto:
-                raise servidor.ErrorApp("El motivo no puede quedar vacío")
-            if valor <= 0:
-                raise servidor.ErrorApp("El valor del motivo debe ser mayor a 0")
-            servidor.DB.execute("UPDATE motivos_multa SET texto = ?, valor = ? WHERE id = ?",
-                                (texto, valor, id_))
-        else:
-            raise servidor.ErrorApp("Acción inválida")
-        servidor.DB.commit()
-        return _responder({"ok": True})
+            return _responder(servidor.borrar_motivo(id_))
+        if accion == "editar":
+            return _responder(servidor.editar_motivo(id_, datos))
+        raise servidor.ErrorApp("Acción inválida")
+
+    if recurso == "reglas":
+        if request.method == "DELETE":
+            return _responder(servidor.borrar_regla(id_))
+        if accion == "editar":
+            return _responder(servidor.editar_regla(id_, datos))
+        raise servidor.ErrorApp("Acción inválida")
+
+    if recurso == "reglamento":
+        if request.method == "DELETE":
+            return _responder(servidor.borrar_regla_reglamento(id_))
+        if accion == "editar":
+            return _responder(servidor.editar_regla_reglamento(id_, datos))
+        raise servidor.ErrorApp("Acción inválida")
 
     if recurso == "canchas":
         if request.method == "DELETE":

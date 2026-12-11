@@ -174,6 +174,8 @@ MULTAS_SEED = [
 #                  Un invitado sin ficha se guarda con nombre_libre/genero_libre.
 #  - multas:       las multas de cada jugador (valor, abonos, plazo, estado)
 #  - motivos_multa: motivos de multa (los fijos y los que agrega la directiva)
+#  - reglas:       reglas del grupo, una por fila (editables desde Config)
+#  - reglamento:   reglas de multa, con enlace opcional a un motivo de multa
 #  - permisos:     motivos por los que un jugador está ausente de la nómina
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS config (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
@@ -227,6 +229,18 @@ CREATE TABLE IF NOT EXISTS motivos_multa (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   texto TEXT NOT NULL UNIQUE,
   valor INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reglas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  texto TEXT NOT NULL,
+  orden INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS reglamento (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  texto TEXT NOT NULL,
+  motivo_id INTEGER REFERENCES motivos_multa(id) ON DELETE SET NULL,
+  orden INTEGER NOT NULL DEFAULT 0,
+  auto INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS permisos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -407,6 +421,7 @@ def init_db():
         for clave, valor in CONFIG_DEFAULT.items():
             con.execute("INSERT OR IGNORE INTO config (clave, valor) VALUES (?,?)", (clave, valor))
         migrar_motivos(con)
+        migrar_reglas_reglamento(con)
         if not con.execute("SELECT 1 FROM participantes LIMIT 1").fetchone():
             sembrar(con)
         con.commit()
@@ -427,6 +442,52 @@ def migrar_motivos(con):
         valor = entero(valores.get(clave), 0) or entero(CONFIG_DEFAULT.get(clave), 0)
         if valor > 0:
             con.execute("INSERT INTO motivos_multa (texto, valor) VALUES (?,?)", (texto, valor))
+
+
+def lineas_texto(texto):
+    """Divide un texto en líneas no vacías, ya recortadas."""
+    return [linea.strip() for linea in (texto or "").splitlines() if linea.strip()]
+
+
+def quitar_numero_linea(linea, posicion):
+    """Quita el '1. ', '2) ', etc. del inicio y devuelve (texto, número).
+
+    El número se usa como 'orden' para poder enlazar los motivos que dicen
+    '(regla N)' con su línea del reglamento.
+    """
+    m = re.match(r"^\s*(\d+)\s*[.)\-:]?\s+", linea)
+    if m:
+        return linea[m.end():].strip(), int(m.group(1))
+    return linea, posicion
+
+
+def migrar_reglas_reglamento(con):
+    """Copia las reglas y el reglamento que estaban como texto en 'config' a
+    las tablas editables reglas/reglamento. Solo aplica la primera vez (si las
+    tablas están vacías). Después enlaza cada motivo '(regla N)' con su línea."""
+    columnas = {r[1] for r in con.execute("PRAGMA table_info(reglamento)")}
+    if "auto" not in columnas:
+        con.execute("ALTER TABLE reglamento ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+    valores = dict(con.execute("SELECT clave, valor FROM config").fetchall())
+    if not con.execute("SELECT 1 FROM reglas LIMIT 1").fetchone():
+        for posicion, linea in enumerate(lineas_texto(valores.get("reglas")), 1):
+            texto, orden = quitar_numero_linea(linea, posicion)
+            con.execute("INSERT INTO reglas (texto, orden) VALUES (?,?)", (texto, orden))
+    if not con.execute("SELECT 1 FROM reglamento LIMIT 1").fetchone():
+        for posicion, linea in enumerate(lineas_texto(valores.get("reglamento_multas")), 1):
+            texto, orden = quitar_numero_linea(linea, posicion)
+            con.execute("INSERT INTO reglamento (texto, orden) VALUES (?,?)", (texto, orden))
+        for m in con.execute("SELECT id, texto FROM motivos_multa").fetchall():
+            enlace = re.search(r"\(regla\s+(\d+)\)", m["texto"], re.IGNORECASE)
+            if not enlace:
+                continue
+            fila = con.execute(
+                "SELECT id FROM reglamento WHERE orden = ? AND motivo_id IS NULL"
+                " ORDER BY id LIMIT 1", (int(enlace.group(1)),)).fetchone()
+            if fila:
+                con.execute("UPDATE reglamento SET motivo_id = ? WHERE id = ?",
+                            (m["id"], fila["id"]))
+    con.commit()
 
 
 def migrar_nomina(con):
@@ -929,6 +990,170 @@ def motivos_multa_lista():
         "SELECT * FROM motivos_multa ORDER BY texto COLLATE NOCASE")]
 
 
+def reglas_lista():
+    """Reglas del grupo, en el orden en que se muestran."""
+    return [dict(f) for f in DB.execute(
+        "SELECT id, texto, orden FROM reglas ORDER BY orden, id")]
+
+
+def reglamento_lista():
+    """Reglas de multa con el motivo enlazado (si tiene) y su valor vigente."""
+    return [dict(f) for f in DB.execute(
+        "SELECT r.id, r.texto, r.orden, r.motivo_id, r.auto,"
+        " m.texto AS motivo_texto, m.valor AS motivo_valor"
+        " FROM reglamento r LEFT JOIN motivos_multa m ON m.id = r.motivo_id"
+        " ORDER BY r.orden, r.id")]
+
+
+def texto_reglas():
+    """Texto de las reglas numeradas, como se muestra en pantalla y WhatsApp."""
+    return "\n".join(f"{i}. {r['texto']}"
+                     for i, r in enumerate(reglas_lista(), 1))
+
+
+def con_valor_motivo(texto, valor):
+    """Reemplaza el monto de una regla por el valor vigente del motivo.
+
+    Si la regla no menciona un monto con '$', se lo agrega al final. Así, al
+    cambiar el valor de un motivo, el reglamento y WhatsApp muestran el nuevo
+    valor sin tener que editar la regla a mano.
+    """
+    dinero = f"${entero(valor, 0):,}".replace(",", ".")
+    nuevo, cambios = re.subn(r"\$\s?\d[\d.]*", dinero, texto)
+    if cambios:
+        return nuevo
+    return texto.rstrip().rstrip(".") + f" — {dinero}."
+
+
+def texto_reglamento():
+    """Texto del reglamento con los valores vigentes de los motivos enlazados."""
+    lineas = []
+    for i, r in enumerate(reglamento_lista(), 1):
+        texto = r["texto"]
+        if r["motivo_id"] and r["motivo_valor"] is not None:
+            texto = con_valor_motivo(texto, r["motivo_valor"])
+        lineas.append(f"{i}. {texto}")
+    return "\n".join(lineas)
+
+
+def agregar_regla(datos):
+    texto = (datos.get("texto") or "").strip()
+    if not texto:
+        raise ErrorApp("Escribe la regla")
+    orden = DB.execute("SELECT COALESCE(MAX(orden), 0) + 1 n FROM reglas").fetchone()["n"]
+    cur = DB.execute("INSERT INTO reglas (texto, orden) VALUES (?,?)", (texto, orden))
+    DB.commit()
+    return {"ok": True, "id": cur.lastrowid}
+
+
+def editar_regla(ident, datos):
+    texto = (datos.get("texto") or "").strip()
+    if not texto:
+        raise ErrorApp("Escribe la regla")
+    if not DB.execute("SELECT 1 FROM reglas WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("Esa regla no existe", 404)
+    DB.execute("UPDATE reglas SET texto = ? WHERE id = ?", (texto, ident))
+    DB.commit()
+    return {"ok": True}
+
+
+def borrar_regla(ident):
+    DB.execute("DELETE FROM reglas WHERE id = ?", (ident,))
+    DB.commit()
+    return {"ok": True}
+
+
+def motivo_id_valido(valor):
+    if valor in (None, "", 0, "0"):
+        return None
+    ident = entero(valor, 0)
+    if ident <= 0 or not DB.execute(
+            "SELECT 1 FROM motivos_multa WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("Ese motivo de multa no existe")
+    return ident
+
+
+def agregar_regla_reglamento(datos):
+    texto = (datos.get("texto") or "").strip()
+    if not texto:
+        raise ErrorApp("Escribe la regla de multa")
+    motivo_id = motivo_id_valido(datos.get("motivo_id"))
+    orden = DB.execute("SELECT COALESCE(MAX(orden), 0) + 1 n FROM reglamento").fetchone()["n"]
+    cur = DB.execute(
+        "INSERT INTO reglamento (texto, motivo_id, orden, auto) VALUES (?,?,?,0)",
+        (texto, motivo_id, orden))
+    DB.commit()
+    return {"ok": True, "id": cur.lastrowid}
+
+
+def editar_regla_reglamento(ident, datos):
+    texto = (datos.get("texto") or "").strip()
+    if not texto:
+        raise ErrorApp("Escribe la regla de multa")
+    if not DB.execute("SELECT 1 FROM reglamento WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("Esa regla del reglamento no existe", 404)
+    motivo_id = motivo_id_valido(datos.get("motivo_id"))
+    DB.execute("UPDATE reglamento SET texto = ?, motivo_id = ? WHERE id = ?",
+               (texto, motivo_id, ident))
+    DB.commit()
+    return {"ok": True}
+
+
+def borrar_regla_reglamento(ident):
+    DB.execute("DELETE FROM reglamento WHERE id = ?", (ident,))
+    DB.commit()
+    return {"ok": True}
+
+
+def registrar_motivo(datos):
+    """Crea un motivo de multa y su línea en el reglamento.
+
+    La línea queda enlazada al motivo: cuando cambie el valor, el reglamento y
+    el texto de WhatsApp muestran el valor nuevo automáticamente.
+    """
+    texto = (datos.get("texto") or "").strip()
+    valor = entero(datos.get("valor"), 0)
+    if not texto:
+        raise ErrorApp("Escribe el motivo de la multa")
+    if valor <= 0:
+        raise ErrorApp("El valor del motivo debe ser mayor a 0")
+    if DB.execute("SELECT 1 FROM motivos_multa WHERE texto = ? COLLATE NOCASE",
+                  (texto,)).fetchone():
+        raise ErrorApp("Ese motivo ya existe")
+    cur = DB.execute("INSERT INTO motivos_multa (texto, valor) VALUES (?,?)", (texto, valor))
+    motivo_id = cur.lastrowid
+    limpio = re.sub(r"\s*\(regla\s+\d+\)\s*$", "", texto, flags=re.IGNORECASE).strip() or texto
+    orden = DB.execute("SELECT COALESCE(MAX(orden), 0) + 1 n FROM reglamento").fetchone()["n"]
+    DB.execute("INSERT INTO reglamento (texto, motivo_id, orden, auto) VALUES (?,?,?,1)",
+               (limpio, motivo_id, orden))
+    DB.commit()
+    return {"ok": True, "id": motivo_id}
+
+
+def editar_motivo(ident, datos):
+    texto = (datos.get("texto") or "").strip()
+    valor = entero(datos.get("valor"), 0)
+    if not texto:
+        raise ErrorApp("El motivo no puede quedar vacío")
+    if valor <= 0:
+        raise ErrorApp("El valor del motivo debe ser mayor a 0")
+    if not DB.execute("SELECT 1 FROM motivos_multa WHERE id = ?", (ident,)).fetchone():
+        raise ErrorApp("Ese motivo no existe", 404)
+    DB.execute("UPDATE motivos_multa SET texto = ?, valor = ? WHERE id = ?",
+               (texto, valor, ident))
+    DB.commit()
+    return {"ok": True}
+
+
+def borrar_motivo(ident):
+    """Borra el motivo y su línea automática del reglamento (si la tiene).
+    Las reglas escritas a mano que lo mencionaban quedan sin valor vigente."""
+    DB.execute("DELETE FROM reglamento WHERE motivo_id = ? AND auto = 1", (ident,))
+    DB.execute("DELETE FROM motivos_multa WHERE id = ?", (ident,))
+    DB.commit()
+    return {"ok": True}
+
+
 # partidos_lista() -> los partidos guardados con cuánta gente tienen anotada.
 def partidos_lista():
     """Los partidos 'en curso' (los que no están en el historial ni cancelados).
@@ -1211,6 +1436,10 @@ def estado_completo(rol, partido_id=None):
             {"id": m["id"], "texto": m["texto"], "valor": m["valor"]}
             for m in motivos_multa_lista()
         ],
+        "reglas": reglas_lista(),
+        "reglamento": reglamento_lista(),
+        "texto_reglas": texto_reglas(),
+        "texto_reglamento": texto_reglamento(),
         "partido": partido,
         "partido_vista_id": partido["id"] if partido else None,
         "partido_activo_id": activo["id"] if activo else None,
@@ -1283,8 +1512,8 @@ def texto_whatsapp(partido=None):
     if not partido:
         L += ["", "No hay partido en uso."]
         L += lineas_multas_whatsapp(pendientes, expulsados)
-        L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
-              c["reglamento_multas"]]
+        L += ["", "*REGLAS DEL GRUPO:*", texto_reglas(), "", "*REGLAMENTO DE MULTAS*",
+              texto_reglamento()]
         return "\n".join(L)
     L += ["", "*Lugar*: " + partido["cancha"], "*Día*: *" + (dia_semana(partido["fecha"]) or c["dia"]) + "*",
          "*Hora*: " + hora_es(partido["hora"]), "*Fecha*: " + fecha_es(partido["fecha"]), ""]
@@ -1319,8 +1548,8 @@ def texto_whatsapp(partido=None):
         extra = f" ({i['invitado_por']})" if i["invitado_por"] else ""
         L.append(f"{n}. {i['nombre']}{extra}")
     L += lineas_multas_whatsapp(pendientes, expulsados)
-    L += ["", "*REGLAS DEL GRUPO:*", c["reglas"], "", "*REGLAMENTO DE MULTAS*",
-          c["reglamento_multas"]]
+    L += ["", "*REGLAS DEL GRUPO:*", texto_reglas(), "", "*REGLAMENTO DE MULTAS*",
+          texto_reglamento()]
     return "\n".join(L)
 
 
@@ -1885,7 +2114,7 @@ class Handler(BaseHTTPRequestHandler):
                 session_set(token, {"rol": "directiva", "nombre": "directiva"})
             self.responder(resultado)
             return
-        m = re.fullmatch(r"/api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas|permisos)/(\d+)(?:/(\w+))?", ruta)
+        m = re.fullmatch(r"/api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas|permisos|reglas|reglamento)/(\d+)(?:/(\w+))?", ruta)
         if m:
             enrutar_item(self, m.group(1), int(m.group(2)), m.group(3), datos)
         elif ruta == "/api/nomina":
@@ -1928,18 +2157,11 @@ class Handler(BaseHTTPRequestHandler):
             self.responder({"ok": True, "id": pid, "en_uso": bool(
                 mas_antiguo and mas_antiguo["id"] == pid)})
         elif ruta == "/api/motivos":
-            texto = (datos.get("texto") or "").strip()
-            valor = entero(datos.get("valor"), 0)
-            if not texto:
-                raise ErrorApp("Escribe el motivo de la multa")
-            if valor <= 0:
-                raise ErrorApp("El valor del motivo debe ser mayor a 0")
-            if DB.execute("SELECT 1 FROM motivos_multa WHERE texto = ? COLLATE NOCASE",
-                          (texto,)).fetchone():
-                raise ErrorApp("Ese motivo ya existe")
-            DB.execute("INSERT INTO motivos_multa (texto, valor) VALUES (?,?)", (texto, valor))
-            DB.commit()
-            self.responder({"ok": True})
+            self.responder(registrar_motivo(datos))
+        elif ruta == "/api/reglas":
+            self.responder(agregar_regla(datos))
+        elif ruta == "/api/reglamento":
+            self.responder(agregar_regla_reglamento(datos))
         elif ruta == "/api/canchas":
             self.responder(agregar_cancha(datos.get("nombre") or ""))
         elif ruta == "/api/config":
@@ -2080,20 +2302,28 @@ def enrutar_item(self, recurso, ident, accion, datos):
             self.responder({"ok": True})
         elif recurso == "motivos":
             if self.command == "DELETE":
-                DB.execute("DELETE FROM motivos_multa WHERE id = ?", (ident,))
-            elif accion == "editar":
-                texto = (datos.get("texto") or "").strip()
-                valor = entero(datos.get("valor"), 0)
-                if not texto:
-                    raise ErrorApp("El motivo no puede quedar vacío")
-                if valor <= 0:
-                    raise ErrorApp("El valor del motivo debe ser mayor a 0")
-                DB.execute("UPDATE motivos_multa SET texto = ?, valor = ? WHERE id = ?",
-                           (texto, valor, ident))
-            else:
-                raise ErrorApp("Acción inválida")
-            DB.commit()
-            self.responder({"ok": True})
+                self.responder(borrar_motivo(ident))
+                return
+            if accion == "editar":
+                self.responder(editar_motivo(ident, datos))
+                return
+            raise ErrorApp("Acción inválida")
+        elif recurso == "reglas":
+            if self.command == "DELETE":
+                self.responder(borrar_regla(ident))
+                return
+            if accion == "editar":
+                self.responder(editar_regla(ident, datos))
+                return
+            raise ErrorApp("Acción inválida")
+        elif recurso == "reglamento":
+            if self.command == "DELETE":
+                self.responder(borrar_regla_reglamento(ident))
+                return
+            if accion == "editar":
+                self.responder(editar_regla_reglamento(ident, datos))
+                return
+            raise ErrorApp("Acción inválida")
         elif recurso == "canchas":
             if self.command == "DELETE":
                 borrar_cancha(ident)

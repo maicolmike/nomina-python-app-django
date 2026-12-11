@@ -15,8 +15,8 @@ urlpatterns = [
     re_path(r"^api/(estado|participantes|texto)$", views.api_get),
     # API login/logout de la directiva
     re_path(r"^api/(login|logout)$", views.api_auth),
-    # API de colecciones (crear nómina, jugadores, multas, donaciones, partidos, motivos, canchas, config)
-    re_path(r"^api/(nomina|jugadores|multas|donaciones|permisos|partidos|motivos|canchas|config)$", views.api_post),
+    # API de colecciones (crear nómina, jugadores, multas, donaciones, partidos, motivos, reglas, reglamento, canchas, config)
+    re_path(r"^api/(nomina|jugadores|multas|donaciones|permisos|partidos|motivos|reglas|reglamento|canchas|config)$", views.api_post),
     # Borrado en bloque del historial de partidos (todo o por año)
     re_path(r"^api/partidos/historial$", views.api_historial),
     # Borrado de las multas pagadas dentro de un rango de meses (corte)
@@ -26,7 +26,7 @@ urlpatterns = [
     # Importar una copia de seguridad (archivo .db subido desde la interfaz)
     re_path(r"^api/config/importar$", views.api_importar),
     # API sobre un elemento concreto: /api/nomina/3, /api/multas/2/pagar...
-    re_path(r"^api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas|permisos)/(\d+)(?:/(\w+))?$",
+    re_path(r"^api/(nomina|multas|donaciones|jugadores|partidos|motivos|canchas|permisos|reglas|reglamento)/(\d+)(?:/(\w+))?$",
             views.api_item),
     # Interfaz: cualquier otra ruta sirve un archivo estático (index.html, css, js)
     re_path(r"^(?P<ruta>.*)$", views.archivo),

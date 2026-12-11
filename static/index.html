@@ -535,12 +535,64 @@
         <label>Plazo para pagar (días) <input id="cf-plazo_dias" type="number" min="1"></label>
         <label class="ancho">PIN de la directiva (vacío = no cambiar · escribe SIN-PIN para quitarlo)
           <input id="cf-pin" placeholder="Nuevo PIN"></label>
-        <label class="ancho">Reglas del grupo <textarea id="cf-reglas" rows="6"></textarea></label>
-        <label class="ancho">Reglamento de multas
-          <textarea id="cf-reglamento_multas" rows="8"></textarea></label>
         <button id="btn-guardar-config" class="btn verde ancho">Guardar configuración</button>
       </div>
     </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-mini">📜 REGLAS DEL GRUPO</h3>
+        <button id="btn-nueva-regla" class="btn gris chico">➕ Agregar regla</button>
+      </div>
+      <div id="form-regla" class="rejilla oculto">
+        <label class="ancho">Regla
+          <textarea id="regla-texto" rows="3" placeholder="Escribe la regla…"></textarea></label>
+        <div class="acciones ancho">
+          <button id="btn-guardar-regla" class="btn morado">Guardar regla</button>
+          <button id="btn-cancelar-regla" class="btn rojo">Cancelar</button>
+        </div>
+      </div>
+      <div id="lista-reglas"></div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-mini">💸 REGLAMENTO DE MULTAS</h3>
+        <button id="btn-nueva-regla-multa" class="btn gris chico">➕ Agregar regla</button>
+      </div>
+      <div id="form-regla-multa" class="rejilla oculto">
+        <label class="ancho">Regla de multa
+          <textarea id="regla-multa-texto" rows="3" placeholder="Ej: Multa por agresión cuesta $20.000."></textarea></label>
+        <label class="ancho">Motivo de multa (opcional)
+          <select id="regla-multa-motivo"><option value="">— Sin motivo —</option></select></label>
+        <div class="acciones ancho">
+          <button id="btn-guardar-regla-multa" class="btn morado">Guardar regla</button>
+          <button id="btn-cancelar-regla-multa" class="btn rojo">Cancelar</button>
+        </div>
+        <p class="hint ancho">Si eliges un motivo, el monto de esta regla se actualiza
+          solo cuando cambie el valor del motivo.</p>
+      </div>
+      <div id="lista-reglamento"></div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="encabezado-seccion">
+        <h3 class="titulo-mini">🏷️ MOTIVOS Y VALORES DE MULTA</h3>
+        <button id="btn-nuevo-motivo-config" class="btn gris chico">➕ Agregar motivo</button>
+      </div>
+      <div id="form-motivo-config" class="rejilla oculto">
+        <label>Motivo <input id="mc-motivo-texto" placeholder="Ej: lavarse la cabeza"></label>
+        <label>Valor ($) <input id="mc-motivo-valor" type="number" min="0" step="500"></label>
+        <div class="acciones ancho">
+          <button id="btn-guardar-motivo-config" class="btn morado">Guardar motivo</button>
+          <button id="btn-cancelar-motivo-config" class="btn rojo">Cancelar</button>
+        </div>
+        <p class="hint ancho">Al agregar un motivo se crea su regla en el reglamento
+          y se actualiza el texto de WhatsApp.</p>
+      </div>
+      <div id="lista-motivos-config"></div>
+    </div>
+
     <div class="tarjeta tarjeta-backup">
       <h3 class="titulo-tarjeta">💾 COPIA DE SEGURIDAD</h3>
       <p class="detalle">Crea una copia completa de la base de datos (jugadores,

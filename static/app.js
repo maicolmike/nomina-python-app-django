@@ -22,6 +22,9 @@ let editandoConfig = false;
 let editandoPartidoId = null;
 let editandoPartidoDelHistorial = false;
 let editandoMotivoId = null;
+let editandoReglaId = null;
+let editandoReglaMultaId = null;
+let editandoMotivoConfigId = null;
 let partidoEnVista = null;
 // Recuerdan si los bloques de la pestaña Multas están desplegados. Así el
 // listado no se vuelve a cerrar cada vez que se paga/abona una multa.
@@ -167,10 +170,13 @@ function pintar() {
   pintarJugadores();
   pintarPermisos();
   pintarConfig();
+  pintarReglasConfig();
+  pintarReglamentoConfig();
+  pintarMotivosConfig();
 
   $("texto").textContent = estado.texto;
-  $("v-reglas").innerHTML = pintarReglamento(c.reglas);
-  $("v-reglamento").innerHTML = pintarReglamento(c.reglamento_multas);
+  $("v-reglas").innerHTML = pintarReglamento(estado.texto_reglas || c.reglas);
+  $("v-reglamento").innerHTML = pintarReglamento(estado.texto_reglamento || c.reglamento_multas);
 }
 
 // pintarNomina() -> dibuja las dos columnas (nómina y lista de espera),
@@ -999,6 +1005,76 @@ function pintarConfig() {
   });
 }
 
+// pintarReglasConfig() -> lista de reglas del grupo con botones de editar/borrar.
+function pintarReglasConfig() {
+  const reglas = estado.reglas || [];
+  $("lista-reglas").innerHTML = reglas.length ? reglas.map((r, i) => `
+    <div class="fila">
+      <span class="num">${i + 1}</span>
+      <span class="nombre">${esc(r.texto)}</span>
+      <button class="icono" data-editar-regla="${r.id}" title="Editar regla">✏️</button>
+      <button class="icono" data-borrar-regla="${r.id}" title="Borrar regla">🗑</button>
+    </div>`).join("") : '<p class="vacio">Sin reglas. Agrega la primera.</p>';
+}
+
+// pintarReglamentoConfig() -> lista del reglamento. Si una regla está enlazada
+// a un motivo, muestra el motivo y su valor vigente.
+function pintarReglamentoConfig() {
+  const lineas = estado.reglamento || [];
+  $("lista-reglamento").innerHTML = lineas.length ? lineas.map((r, i) => {
+    const motivo = r.motivo_id
+      ? `<span class="etq morada">${esc(motivoCorto(r.motivo_texto))} · ${pesos(r.motivo_valor)}</span>`
+      : "";
+    return `
+      <div class="fila">
+        <span class="num">${i + 1}</span>
+        <span class="nombre">${esc(r.texto)} ${motivo}</span>
+        <button class="icono" data-editar-regla-multa="${r.id}" title="Editar regla">✏️</button>
+        <button class="icono" data-borrar-regla-multa="${r.id}" title="Borrar regla">🗑</button>
+      </div>`;
+  }).join("") : '<p class="vacio">Sin reglas de multa. Agrega la primera.</p>';
+  const sel = $("regla-multa-motivo");
+  const actual = sel.value;
+  sel.innerHTML = '<option value="">— Sin motivo —</option>'
+    + (estado.motivos_multa || []).map((m) =>
+      `<option value="${m.id}">${esc(motivoCorto(m.texto))} (${pesos(m.valor)})</option>`).join("");
+  if (actual) sel.value = actual;
+}
+
+// pintarMotivosConfig() -> motivos de multa y su valor, editables desde Config.
+function pintarMotivosConfig() {
+  const motivos = estado.motivos_multa || [];
+  $("lista-motivos-config").innerHTML = motivos.length ? motivos.map((m) => `
+    <div class="fila">
+      <span class="nombre">${esc(m.texto)} <span class="etq naranja">${pesos(m.valor)}</span></span>
+      <button class="icono" data-editar-motivo-config="${m.id}" title="Editar motivo">✏️</button>
+      <button class="icono" data-borrar-motivo-config="${m.id}" title="Borrar motivo">🗑</button>
+    </div>`).join("") : '<p class="vacio">Sin motivos de multa.</p>';
+}
+
+// resetFormRegla()/resetFormReglaMulta()/resetFormMotivoConfig() -> cierran y
+// limpian los formularios de edición de la pestaña Config.
+function resetFormRegla() {
+  editandoReglaId = null;
+  $("regla-texto").value = "";
+  $("btn-guardar-regla").textContent = "Guardar regla";
+  $("form-regla").classList.add("oculto");
+}
+function resetFormReglaMulta() {
+  editandoReglaMultaId = null;
+  $("regla-multa-texto").value = "";
+  $("regla-multa-motivo").value = "";
+  $("btn-guardar-regla-multa").textContent = "Guardar regla";
+  $("form-regla-multa").classList.add("oculto");
+}
+function resetFormMotivoConfig() {
+  editandoMotivoConfigId = null;
+  $("mc-motivo-texto").value = "";
+  $("mc-motivo-valor").value = "";
+  $("btn-guardar-motivo-config").textContent = "Guardar motivo";
+  $("form-motivo-config").classList.add("oculto");
+}
+
 // ---------------------------------------------------------------- pestañas
 // Permite cambiar entre las vistas de Nómina, Partidos, Multas, Jugadores y Configuración.
 function activarTab(nombre) {
@@ -1483,6 +1559,47 @@ document.addEventListener("click", async (e) => {
       if (!confirm("¿Quitar este permiso? El jugador vuelve a contar como disponible.")) return;
       await api(`/api/permisos/${d.borrarPermiso}`, { method: "DELETE" });
       if (String(editandoPermisoId) === d.borrarPermiso) resetFormPermiso();
+    } else if (d.editarRegla) {
+      const r = (estado.reglas || []).find((x) => String(x.id) === d.editarRegla);
+      if (!r) return;
+      editandoReglaId = r.id;
+      $("regla-texto").value = r.texto;
+      $("btn-guardar-regla").textContent = "💾 Guardar cambios";
+      $("form-regla").classList.remove("oculto");
+      $("regla-texto").focus();
+      return;
+    } else if (d.borrarRegla) {
+      if (!confirm("¿Borrar esta regla del grupo?")) return;
+      await api(`/api/reglas/${d.borrarRegla}`, { method: "DELETE" });
+      if (String(editandoReglaId) === d.borrarRegla) resetFormRegla();
+    } else if (d.editarReglaMulta) {
+      const r = (estado.reglamento || []).find((x) => String(x.id) === d.editarReglaMulta);
+      if (!r) return;
+      editandoReglaMultaId = r.id;
+      $("regla-multa-texto").value = r.texto;
+      $("regla-multa-motivo").value = r.motivo_id || "";
+      $("btn-guardar-regla-multa").textContent = "💾 Guardar cambios";
+      $("form-regla-multa").classList.remove("oculto");
+      $("regla-multa-texto").focus();
+      return;
+    } else if (d.borrarReglaMulta) {
+      if (!confirm("¿Borrar esta regla del reglamento?")) return;
+      await api(`/api/reglamento/${d.borrarReglaMulta}`, { method: "DELETE" });
+      if (String(editandoReglaMultaId) === d.borrarReglaMulta) resetFormReglaMulta();
+    } else if (d.editarMotivoConfig) {
+      const m = (estado.motivos_multa || []).find((x) => String(x.id) === d.editarMotivoConfig);
+      if (!m) return;
+      editandoMotivoConfigId = m.id;
+      $("mc-motivo-texto").value = m.texto;
+      $("mc-motivo-valor").value = m.valor;
+      $("btn-guardar-motivo-config").textContent = "💾 Guardar cambios";
+      $("form-motivo-config").classList.remove("oculto");
+      $("mc-motivo-texto").focus();
+      return;
+    } else if (d.borrarMotivoConfig) {
+      if (!confirm("¿Borrar este motivo de multa? También se borra su regla automática del reglamento.")) return;
+      await api(`/api/motivos/${d.borrarMotivoConfig}`, { method: "DELETE" });
+      if (String(editandoMotivoConfigId) === d.borrarMotivoConfig) resetFormMotivoConfig();
     } else {
       return;
     }
@@ -2606,6 +2723,94 @@ $("btn-guardar-config").addEventListener("click", async () => {
     alert(err.message);
   }
 });
+
+// ---------------------------------------------- reglas y reglamento (Config)
+$("btn-nueva-regla").addEventListener("click", () => {
+  editandoReglaId = null;
+  $("regla-texto").value = "";
+  $("btn-guardar-regla").textContent = "Guardar regla";
+  $("form-regla").classList.remove("oculto");
+  $("regla-texto").focus();
+});
+$("btn-cancelar-regla").addEventListener("click", resetFormRegla);
+$("btn-guardar-regla").addEventListener("click", async () => {
+  const texto = $("regla-texto").value.trim();
+  if (!texto) { alert("Escribe la regla"); return; }
+  try {
+    if (editandoReglaId) {
+      await api(`/api/reglas/${editandoReglaId}/editar`, {
+        method: "POST",
+        body: { texto },
+      });
+    } else {
+      await api("/api/reglas", { method: "POST", body: { texto } });
+    }
+    resetFormRegla();
+    await cargar();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-nueva-regla-multa").addEventListener("click", () => {
+  editandoReglaMultaId = null;
+  $("regla-multa-texto").value = "";
+  $("regla-multa-motivo").value = "";
+  $("btn-guardar-regla-multa").textContent = "Guardar regla";
+  $("form-regla-multa").classList.remove("oculto");
+  $("regla-multa-texto").focus();
+});
+$("btn-cancelar-regla-multa").addEventListener("click", resetFormReglaMulta);
+$("btn-guardar-regla-multa").addEventListener("click", async () => {
+  const texto = $("regla-multa-texto").value.trim();
+  if (!texto) { alert("Escribe la regla de multa"); return; }
+  const motivo_id = $("regla-multa-motivo").value || null;
+  try {
+    if (editandoReglaMultaId) {
+      await api(`/api/reglamento/${editandoReglaMultaId}/editar`, {
+        method: "POST",
+        body: { texto, motivo_id },
+      });
+    } else {
+      await api("/api/reglamento", { method: "POST", body: { texto, motivo_id } });
+    }
+    resetFormReglaMulta();
+    await cargar();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-nuevo-motivo-config").addEventListener("click", () => {
+  editandoMotivoConfigId = null;
+  $("mc-motivo-texto").value = "";
+  $("mc-motivo-valor").value = "";
+  $("btn-guardar-motivo-config").textContent = "Guardar motivo";
+  $("form-motivo-config").classList.remove("oculto");
+  $("mc-motivo-texto").focus();
+});
+$("btn-cancelar-motivo-config").addEventListener("click", resetFormMotivoConfig);
+$("btn-guardar-motivo-config").addEventListener("click", async () => {
+  const texto = $("mc-motivo-texto").value.trim();
+  const valor = Number($("mc-motivo-valor").value);
+  if (!texto) { alert("Escribe el motivo de la multa"); return; }
+  if (!valor || valor <= 0) { alert("El valor del motivo debe ser mayor a 0"); return; }
+  try {
+    if (editandoMotivoConfigId) {
+      await api(`/api/motivos/${editandoMotivoConfigId}/editar`, {
+        method: "POST",
+        body: { texto, valor },
+      });
+    } else {
+      await api("/api/motivos", { method: "POST", body: { texto, valor } });
+    }
+    resetFormMotivoConfig();
+    await cargar();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
 $("btn-backup").addEventListener("click", async () => {
   if (!confirm("¿Crear una copia de seguridad de la base de datos?")) return;
   try {
